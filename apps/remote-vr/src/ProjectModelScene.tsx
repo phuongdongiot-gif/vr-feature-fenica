@@ -46,8 +46,10 @@ export function configureBuildingGltf(root: THREE.Object3D, gl: THREE.WebGLRende
     if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh
       mesh.renderOrder = 20
-      // Disable frustum culling so quantized floor slices never disappear at low orbit angles or during lifts
-      mesh.frustumCulled = false
+      // Keep frustum culling enabled by default (e.g. when looking away in Reality 360°);
+      // ensure bounding sphere is computed for quantized geometries. BuildingExplorer/AR temporarily disable it while slicing.
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+      mesh.frustumCulled = true
       // Disable expensive per-frame pointer raycasting against 633k triangles
       mesh.raycast = () => {}
       if (mesh.material) {
@@ -89,14 +91,18 @@ function BuildingModelInner({ model }: { model: ModelData }) {
 
   useEffect(() => {
     configureBuildingGltf(gltf.scene, gl)
-    gltf.scene.traverse((obj) => {
-      if (obj.name.startsWith('Floor_') || obj.name === 'Roof') {
-        obj.visible = true
-        if (typeof obj.userData.__baseY === 'number') {
-          obj.position.y = obj.userData.__baseY
+    for (const child of gltf.scene.children) {
+      if (child.name.startsWith('Floor_') || child.name === 'Roof') {
+        child.visible = true
+        if (typeof child.userData.__baseY === 'number') {
+          child.position.y = child.userData.__baseY
         }
+        child.traverse((sub) => {
+          sub.visible = true
+          if ((sub as THREE.Mesh).isMesh) sub.frustumCulled = true
+        })
       }
-    })
+    }
     invalidate()
   }, [gltf.scene, gl, invalidate])
 
@@ -126,10 +132,12 @@ function BuildingModelInner({ model }: { model: ModelData }) {
 /** Defers heavy 3D GLB mount until after the 4K panorama sharpens and the main thread goes idle */
 export function BuildingModel({ model }: { model: ModelData }) {
   const appReady = useAppStore((s) => s.appReady)
+  const showModel3D = useAppStore((s) => s.showModel3D)
   const xrMode = useAppStore((s) => s.xrMode)
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
-    if (!appReady) return
+    if (!appReady || (!showModel3D && !mounted)) return
+    if (mounted) return
     let idleId: number | null = null
     const timer = window.setTimeout(() => {
       if (typeof window.requestIdleCallback === 'function') {
@@ -144,7 +152,7 @@ export function BuildingModel({ model }: { model: ModelData }) {
         window.cancelIdleCallback(idleId)
       }
     }
-  }, [appReady])
+  }, [appReady, showModel3D, mounted])
   if (!mounted || xrMode === 'ar') return null
   return <BuildingModelInner model={model} />
 }

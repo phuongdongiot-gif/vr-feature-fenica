@@ -41,7 +41,7 @@ export function CompassTicker() {
   return (
     <div
       aria-hidden="true"
-      className={`vr-hide-short-landscape pointer-events-none fixed top-[74px] left-1/2 z-20 hidden w-64 -translate-x-1/2 overflow-hidden rounded-full border border-white/15 bg-[#0a1420]/75 py-1 backdrop-blur-md transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:block ${
+      className={`vr-hide-short-landscape pointer-events-none fixed top-[23px] left-1/2 z-20 hidden w-64 -translate-x-1/2 overflow-hidden rounded-full border border-white/15 bg-[#0a1420]/75 py-1 backdrop-blur-md transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:block ${
         topNavCollapsed ? 'xl:top-[30px]' : 'xl:top-[82px]'
       }`}
     >

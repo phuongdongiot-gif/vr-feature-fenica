@@ -395,6 +395,9 @@ function SlicedBuildingModel({ selectedFloor, exploded }: { selectedFloor: numbe
       list.forEach(({ obj, baseY }) => {
         obj.visible = true
         obj.position.y = baseY
+        obj.traverse((sub) => {
+          if ((sub as THREE.Mesh).isMesh) sub.frustumCulled = true
+        })
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

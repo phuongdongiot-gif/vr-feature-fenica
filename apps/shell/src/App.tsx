@@ -386,8 +386,12 @@ function AppShell() {
   useEffect(() => {
     if (!registryReady || !appReady || CatalogHost.comp) return
     const timer = window.setTimeout(() => {
-      prefetchCatalog()
-    }, 1800)
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => prefetchCatalog(), { timeout: 2000 })
+      } else {
+        prefetchCatalog()
+      }
+    }, 3500)
     return () => window.clearTimeout(timer)
   }, [registryReady, appReady, CatalogHost.comp])
 

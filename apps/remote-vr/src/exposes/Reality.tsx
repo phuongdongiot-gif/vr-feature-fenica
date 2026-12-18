@@ -19,6 +19,7 @@ const realityScenes = realityScenesRaw as unknown as RealityScene[]
 export function Scene() {
   const realitySceneId = useAppStore((s) => s.realitySceneId)
   const showHotspots = useAppStore((s) => s.showHotspots)
+  const showModel3D = useAppStore((s) => s.showModel3D)
   const xrMode = useAppStore((s) => s.xrMode)
   const setAppReady = useAppStore((s) => s.setAppReady)
   const pins = useActiveProjectedPins()
@@ -36,7 +37,7 @@ export function Scene() {
         </>
       )}
       <EquirectPanorama imageBase={scene.imageBase} grade={1} profile={0} onReady={() => setAppReady(true)} />
-      {scene.id === 'scene-1' && !isAr && (
+      {scene.id === 'scene-1' && !isAr && showModel3D && (
         <Suspense fallback={null}>
           <FloorplanGroundOverlay />
         </Suspense>

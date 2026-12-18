@@ -1089,6 +1089,9 @@ function ArTabletopModelInner({
       for (const { obj, baseY } of nodesRef.current) {
         obj.visible = true
         obj.position.y = baseY
+        obj.traverse((sub) => {
+          if ((sub as THREE.Mesh).isMesh) sub.frustumCulled = true
+        })
       }
     }
   }, [])

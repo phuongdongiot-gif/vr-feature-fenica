@@ -23,7 +23,9 @@ export function createSharedConfig(include3d = true) {
     ...base,
     three: { singleton: true, requiredVersion: '^0.176.0' },
     '@react-three/fiber': { singleton: true, requiredVersion: '^9.0.0' },
-    '@react-three/drei': { singleton: true, requiredVersion: '^10.0.0' },
+    // Do NOT share `@react-three/drei` as a singleton: sharing the barrel disables Rspack tree-shaking
+    // and ships ~1.58 MB of unused helpers (FBXLoader, Cloud, Stars, troika) on initial load.
+    // `three` and `@react-three/fiber` stay singletons so all drei helpers share one WebGL/R3F context.
     '@react-three/xr': { singleton: true, requiredVersion: '^6.0.0' },
     '@react-spring/three': { singleton: true, requiredVersion: '^10.0.0' },
     maath: { singleton: true, requiredVersion: '^0.10.0' },
