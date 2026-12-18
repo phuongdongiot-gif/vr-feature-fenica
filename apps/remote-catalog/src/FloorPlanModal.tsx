@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, Compass, Eye, Glasses, Layers, Maximize2, MessageSquare, X } from 'lucide-react'
+import { Building2, Compass, Eye, Glasses, Layers, Maximize2, X } from 'lucide-react'
 import { SpringModal, PanZoomImage, TabPills } from '@vr/ui-kit'
 import {
   BUILDING_FLOORS,
@@ -31,15 +31,11 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
     preselectedUnitId,
     preselectedFloorIndex,
     openBuildingExplorer,
-    openModal,
-    setPreselectedLeadUnitType,
   } = useAppStore(
     useShallow((s) => ({
       preselectedUnitId: s.preselectedUnitId,
       preselectedFloorIndex: s.preselectedFloorIndex,
       openBuildingExplorer: s.openBuildingExplorer,
-      openModal: s.openModal,
-      setPreselectedLeadUnitType: s.setPreselectedLeadUnitType,
     }))
   )
 
@@ -501,17 +497,6 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
                       <span>Căn 3PN — Bấm ảnh trên để xem layout chi tiết</span>
                     </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreselectedLeadUnitType(getUnitCategoryKey(unit.type))
-                      openModal('lead')
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-navy-900/80 px-3 py-1.5 text-xs font-bold text-slate-100 transition hover:border-gold-400/50 hover:text-gold-300 active:scale-[0.98]"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Đăng ký tư vấn căn {fullUnitCode}</span>
-                  </button>
                 </div>
               </div>
             ) : (

@@ -32,8 +32,6 @@ import {
   AR_LIGHTING_ORDER,
   AR_LIGHTING_PRESETS,
   AR_POI_PINS,
-  BLOCK_A_RAW,
-  BLOCK_B_RAW,
   PLAN_CENTER_RAW_X,
   PLAN_CENTER_RAW_Z,
   PLAN_RAW_D,
@@ -921,45 +919,15 @@ function ArCutPlanTexture({ imageUrl, y, opacity }: { imageUrl: string; y: numbe
   )
 }
 
-function ArCutRectFrame({ x, y, z, w, d }: { x: number; y: number; z: number; w: number; d: number }) {
-  const t = 14
-  return (
-    <group position={[x, y, z]}>
-      <mesh position={[0, 0, -d * 0.5]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <planeGeometry args={[w + t, t]} />
-        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0, d * 0.5]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <planeGeometry args={[w + t, t]} />
-        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
-      </mesh>
-      <mesh position={[-w * 0.5, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <planeGeometry args={[t, d]} />
-        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
-      </mesh>
-      <mesh position={[w * 0.5, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <planeGeometry args={[t, d]} />
-        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
-      </mesh>
-    </group>
-  )
-}
-
 function ArCutSlabOverlay({ level, showPlan }: { level: FloorLevel; showPlan: boolean }) {
   const cutY = level.yMax + 4
   const showTex = showPlan && Boolean(level.overlayImage)
-  if (level.kind !== 'residential') return null
+  if (level.kind !== 'residential' || !showTex) return null
   return (
     <group name="ar-cut-slab">
-      {level.blockAHasUnits && (
-        <ArCutRectFrame x={BLOCK_A_RAW.x} y={cutY + 1} z={BLOCK_A_RAW.z} w={BLOCK_A_RAW.w + 18} d={BLOCK_A_RAW.d + 18} />
-      )}
-      <ArCutRectFrame x={BLOCK_B_RAW.x} y={cutY + 1} z={BLOCK_B_RAW.z} w={BLOCK_B_RAW.w + 18} d={BLOCK_B_RAW.d + 18} />
-      {showTex && (
-        <Suspense fallback={null}>
-          <ArCutPlanTexture imageUrl={level.overlayImage!} y={cutY} opacity={0.92} />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <ArCutPlanTexture imageUrl={level.overlayImage!} y={cutY} opacity={0.92} />
+      </Suspense>
     </group>
   )
 }
@@ -1366,26 +1334,9 @@ function ArTabletopShowcase() {
       {/* Movable tabletop stage (responds to height nudge while keeping ornament row 1 locked for TC-34) */}
       <group ref={stageRef}>
         {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
-        <mesh position={[0, -0.032, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <mesh position={[0, -0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
           <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
           <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
-        </mesh>
-        {/* Holographic gold-rimmed turntable plinth */}
-        <mesh position={[0, -0.015, 0]} raycast={NO_RAYCAST}>
-          <cylinderGeometry args={[0.4 * scaleMult, 0.43 * scaleMult, 0.03, 48]} />
-          <meshBasicMaterial
-            color={highContrast ? '#040a12' : lightPreset.plinthColor}
-            transparent={!highContrast}
-            opacity={highContrast ? 1 : 0.92}
-          />
-        </mesh>
-        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-          <ringGeometry args={[0.38 * scaleMult, 0.405 * scaleMult, 48]} />
-          <meshBasicMaterial
-            color={highContrast ? GOLD_BRIGHT : lightPreset.rimColor}
-            transparent={!highContrast}
-            opacity={highContrast ? 1 : 0.88}
-          />
         </mesh>
         <Suspense
           fallback={

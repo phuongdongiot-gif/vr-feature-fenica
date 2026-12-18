@@ -12,7 +12,6 @@ const MODAL_LOADERS = {
   brochure: () => import('./BrochureModal'),
   legal: () => import('./LegalDocsModal'),
   news: () => import('./NewsModal'),
-  lead: () => import('./LeadModal'),
   blueprint: () => import('./InfrastructureModal'),
 } as const
 
@@ -51,7 +50,6 @@ const MapModal = lazy(MODAL_LOADERS.map)
 const BrochureModal = lazy(MODAL_LOADERS.brochure)
 const LegalDocsModal = lazy(MODAL_LOADERS.legal)
 const NewsModal = lazy(MODAL_LOADERS.news)
-const LeadModal = lazy(MODAL_LOADERS.lead)
 const InfrastructureModal = lazy(MODAL_LOADERS.blueprint)
 
 export default function ModalHost() {
@@ -81,7 +79,6 @@ export default function ModalHost() {
       {active === 'brochure' && <BrochureModal open onClose={close} />}
       {active === 'legal' && <LegalDocsModal open onClose={close} />}
       {active === 'news' && <NewsModal open onClose={close} />}
-      {active === 'lead' && <LeadModal open onClose={close} />}
       {active === 'blueprint' && <InfrastructureModal open onClose={close} />}
     </Suspense>
   )

@@ -109,8 +109,6 @@ export interface ModalSlice {
   setPreselectedUnitId: (id: string | null) => void
   preselectedFloorIndex: number | null
   setPreselectedFloorIndex: (floor: number | null) => void
-  preselectedLeadUnitType: string | null
-  setPreselectedLeadUnitType: (t: string | null) => void
   roomDrawerOpen: boolean
   setRoomDrawerOpen: (v: boolean) => void
   toggleRoomDrawer: () => void
@@ -437,7 +435,7 @@ const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
     set({ activeModal, shortcutsOpen: false, buildingExplorerOpen: false, cameraArActive: false }, false, 'modal/open'),
   closeModal: () =>
     set(
-      { activeModal: null, preselectedUnitId: null, preselectedFloorIndex: null, preselectedLeadUnitType: null },
+      { activeModal: null, preselectedUnitId: null, preselectedFloorIndex: null },
       false,
       'modal/close'
     ),
@@ -447,9 +445,6 @@ const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
   preselectedFloorIndex: null,
   setPreselectedFloorIndex: (preselectedFloorIndex) =>
     set({ preselectedFloorIndex }, false, 'modal/setPreselectedFloor'),
-  preselectedLeadUnitType: null,
-  setPreselectedLeadUnitType: (preselectedLeadUnitType) =>
-    set({ preselectedLeadUnitType }, false, 'modal/setPreselectedLeadUnitType'),
 
   roomDrawerOpen: !isMobileInitial(),
   setRoomDrawerOpen: (roomDrawerOpen) => set({ roomDrawerOpen }, false, 'modal/setRoomDrawerOpen'),

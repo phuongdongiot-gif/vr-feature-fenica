@@ -55,8 +55,10 @@ export function configureBuildingGltf(root: THREE.Object3D, gl: THREE.WebGLRende
       if (mesh.material) {
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         mats.forEach((m) => {
-          // Keep DoubleSide because SketchUp-exported slabs can carry flipped face normals
-          m.side = THREE.DoubleSide
+          // SketchUp exports paired front/back single-sided wall faces on the exact same plane
+          // (0 of 74 original GLB materials were doubleSided). Using FrontSide lets hardware
+          // backface culling eliminate coplanar diagonal z-fighting AND halves fragment fillrate.
+          m.side = THREE.FrontSide
           if (m instanceof THREE.MeshStandardMaterial) {
             // Keep metalness low so surfaces never reflect black without a heavy PMREM envMap
             m.metalness = Math.min(m.metalness, 0.08)
@@ -66,9 +68,6 @@ export function configureBuildingGltf(root: THREE.Object3D, gl: THREE.WebGLRende
               m.map.needsUpdate = true
             }
           }
-          m.polygonOffset = true
-          m.polygonOffsetFactor = 1
-          m.polygonOffsetUnits = 1
           m.needsUpdate = true
         })
       }

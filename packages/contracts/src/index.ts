@@ -18,7 +18,6 @@ export type ActiveModal =
   | 'brochure'
   | 'legal'
   | 'blueprint'
-  | 'lead'
 
 export interface ProjectedPin {
   id: string

@@ -67,13 +67,9 @@ const PLAN_WORLD_D = PLAN_RAW_D * STUDIO_SCALE
 const PLAN_OFFSET_X = (PLAN_CENTER_RAW_X - CENTER_X) * STUDIO_SCALE
 const PLAN_OFFSET_Z = (PLAN_CENTER_RAW_Z - CENTER_Z) * STUDIO_SCALE
 
-const BLOCK_A_W = BLOCK_A_RAW.w * STUDIO_SCALE
-const BLOCK_A_D = BLOCK_A_RAW.d * STUDIO_SCALE
 const BLOCK_A_X = (BLOCK_A_RAW.x - CENTER_X) * STUDIO_SCALE
 const BLOCK_A_Z = (BLOCK_A_RAW.z - CENTER_Z) * STUDIO_SCALE
 
-const BLOCK_B_W = BLOCK_B_RAW.w * STUDIO_SCALE
-const BLOCK_B_D = BLOCK_B_RAW.d * STUDIO_SCALE
 const BLOCK_B_X = (BLOCK_B_RAW.x - CENTER_X) * STUDIO_SCALE
 const BLOCK_B_Z = (BLOCK_B_RAW.z - CENTER_Z) * STUDIO_SCALE
 
@@ -219,34 +215,6 @@ function CutFloorUnitOverlay({
 
   return (
     <group name="explorer-cut-slab">
-      {/* Crisp glowing perimeter cut-frame around each active tower slab */}
-      {level.kind === 'residential' && (
-        <>
-          {level.blockAHasUnits && (
-            <GlowRectFrame
-              x={BLOCK_A_X}
-              y={cutY + 0.01}
-              z={BLOCK_A_Z}
-              w={BLOCK_A_W + 0.26}
-              d={BLOCK_A_D + 0.26}
-              thickness={0.07}
-              color="#d4ae6f"
-              opacity={0.78}
-            />
-          )}
-          <GlowRectFrame
-            x={BLOCK_B_X}
-            y={cutY + 0.01}
-            z={BLOCK_B_Z}
-            w={BLOCK_B_W + 0.26}
-            d={BLOCK_B_D + 0.26}
-            thickness={0.07}
-            color="#d4ae6f"
-            opacity={0.78}
-          />
-        </>
-      )}
-
       {/* Mapped 2D floor plan texture */}
       {showPlanTex && (
         <Suspense fallback={null}>
@@ -317,41 +285,9 @@ function CutFloorUnitOverlay({
   )
 }
 
-/** Dark-navy architectural slate pedestal with 4 thin outer metallic gold trim bars. */
-function StudioPedestal({ showGrid = true, rimColor = '#d4ae6f' }: { showGrid?: boolean; rimColor?: string }) {
-  const bw = 18.8
-  const bd = 8.4
-  const bh = 0.48
-  const topY = -0.2
-  const rimT = 0.09
-  const rimH = 0.075
-  const rimY = topY - rimH * 0.35
-
-  return (
-    <group name="studio-pedestal">
-      <mesh position={[0, topY - bh * 0.5, 0]} receiveShadow>
-        <boxGeometry args={[bw, bh, bd]} />
-        <meshStandardMaterial color="#0b1624" roughness={0.62} metalness={0.14} />
-      </mesh>
-      <mesh position={[0, rimY, -bd * 0.5]}>
-        <boxGeometry args={[bw + rimT, rimH, rimT]} />
-        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
-      </mesh>
-      <mesh position={[0, rimY, bd * 0.5]}>
-        <boxGeometry args={[bw + rimT, rimH, rimT]} />
-        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
-      </mesh>
-      <mesh position={[-bw * 0.5, rimY, 0]}>
-        <boxGeometry args={[rimT, rimH, bd + rimT]} />
-        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
-      </mesh>
-      <mesh position={[bw * 0.5, rimY, 0]}>
-        <boxGeometry args={[rimT, rimH, bd + rimT]} />
-        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
-      </mesh>
-      {showGrid && <gridHelper args={[76, 52, '#1d395c', '#0e1d30']} position={[0, topY - bh - 0.02, 0]} />}
-    </group>
-  )
+function StudioPedestal({ showGrid = true }: { showGrid?: boolean }) {
+  if (!showGrid) return null
+  return <gridHelper args={[76, 52, '#1d395c', '#0e1d30']} position={[0, -0.22, 0]} />
 }
 
 function SlicedBuildingModel({ selectedFloor, exploded }: { selectedFloor: number | null; exploded: boolean }) {
@@ -543,6 +479,24 @@ export function Scene() {
   )
   const isDesktop = size.width >= 768
 
+  // Tighten near/far frustum planes inside the tabletop explorer for 8x better depth-buffer precision
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return
+    const prevNear = camera.near
+    const prevFar = camera.far
+    const prevFov = camera.fov
+    camera.near = 0.8
+    camera.far = 220
+    camera.fov = 42
+    camera.updateProjectionMatrix()
+    return () => {
+      camera.near = prevNear
+      camera.far = prevFar
+      camera.fov = prevFov
+      camera.updateProjectionMatrix()
+    }
+  }, [camera])
+
   // Compute smooth camera target when switching floors, focus block, or resetting view
   useEffect(() => {
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -652,7 +606,7 @@ export function Scene() {
         />
       )}
 
-      <StudioPedestal showGrid={!cameraArActive} rimColor={lightPreset.rimColor} />
+      <StudioPedestal showGrid={!cameraArActive} />
 
       <Suspense fallback={null}>
         <SlicedBuildingModel selectedFloor={selectedFloorIndex} exploded={exploded} />

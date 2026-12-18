@@ -30,7 +30,6 @@ const MODAL_LABELS: Record<Exclude<ActiveModal, null>, string> = {
   brochure: 'Brochure dự án',
   legal: 'Tài liệu pháp lý',
   blueprint: 'Hạ tầng khu vực',
-  lead: 'Đăng ký tư vấn',
 }
 
 export function A11yController() {
