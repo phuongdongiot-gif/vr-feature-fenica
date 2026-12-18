@@ -1,9 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { SpringModal } from '@vr/ui-kit'
+import { useAppStore } from '@vr/state'
 
 export default function LeadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const preselectedType = useAppStore((s) => s.preselectedLeadUnitType)
+  const [unitType, setUnitType] = useState('1pn+')
   const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => {
+    if (preselectedType) setUnitType(preselectedType)
+  }, [preselectedType])
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -58,7 +65,11 @@ export default function LeadModal({ open, onClose }: { open: boolean; onClose: (
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold tracking-wider text-gold-300 uppercase">Loại căn quan tâm</label>
-            <select className="w-full rounded-xl border border-white/15 bg-navy-950/90 px-4 py-3 text-base text-white focus:border-gold-400 focus:outline-none sm:text-sm">
+            <select
+              value={unitType}
+              onChange={(e) => setUnitType(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-navy-950/90 px-4 py-3 text-base text-white focus:border-gold-400 focus:outline-none sm:text-sm"
+            >
               <option value="1pn">1 Phòng ngủ (43.08 m²)</option>
               <option value="1pn+">1 Phòng ngủ + 1 (49.46 – 50.48 m²)</option>
               <option value="2pn">2 Phòng ngủ (66.31 m²)</option>

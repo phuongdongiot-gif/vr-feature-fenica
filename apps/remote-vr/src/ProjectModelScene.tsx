@@ -82,6 +82,14 @@ function BuildingModelInner({ model }: { model: ModelData }) {
 
   useEffect(() => {
     configureBuildingGltf(gltf.scene, gl)
+    gltf.scene.traverse((obj) => {
+      if (obj.name.startsWith('Floor_') || obj.name === 'Roof') {
+        obj.visible = true
+        if (typeof obj.userData.__baseY === 'number') {
+          obj.position.y = obj.userData.__baseY
+        }
+      }
+    })
     invalidate()
   }, [gltf.scene, gl, invalidate])
 

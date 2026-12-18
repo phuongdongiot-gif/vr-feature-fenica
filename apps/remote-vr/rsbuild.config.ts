@@ -21,6 +21,7 @@ export default defineConfig({
         './Virtual': './src/exposes/Virtual.tsx',
         './Apartment': './src/exposes/Apartment.tsx',
         './XrLayer': './src/exposes/XrLayer.tsx',
+        './BuildingExplorer': './src/exposes/BuildingExplorer.tsx',
       },
       shared: createSharedConfig(true),
     }),

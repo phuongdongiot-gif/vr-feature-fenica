@@ -66,3 +66,23 @@ export function getYoutubeEmbedUrl(id: string, autoplay = true): string {
 export function getYoutubeWatchUrl(id: string): string {
   return `https://www.youtube.com/watch?v=${id}`
 }
+
+/** True on iOS/iPadOS Safari and visionOS Safari where `<a rel="ar">` launches native AR Quick Look (USDZ). */
+export function supportsArQuickLook(): boolean {
+  if (typeof document === 'undefined') return false
+  try {
+    const a = document.createElement('a')
+    return Boolean(a.relList && typeof a.relList.supports === 'function' && a.relList.supports('ar'))
+  } catch {
+    return false
+  }
+}
+
+/** True on iOS/iPadOS devices running a browser or in-app webview that cannot launch AR Quick Look directly. */
+export function isIosNonSafari(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  if (!isIos) return false
+  return !supportsArQuickLook() || /CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Line\/|Zalo|Instagram/i.test(ua)
+}

@@ -85,6 +85,19 @@ function RouteSync() {
     }))
   )
 
+  // Allow lazy remote modules (FloorPlanModal, BuildingExplorer) to trigger client-side route changes
+  // without coupling to react-router-dom directly.
+  useEffect(() => {
+    const onNav = (e: Event) => {
+      const path = (e as CustomEvent<string>).detail
+      if (typeof path === 'string' && path.startsWith('/')) {
+        navigate(path)
+      }
+    }
+    window.addEventListener('fenica:navigate', onNav)
+    return () => window.removeEventListener('fenica:navigate', onNav)
+  }, [navigate])
+
   useEffect(() => {
     const params = new URLSearchParams(search)
     const startScene = params.get('room') || params.get('startscene')?.replace(/^scene_/, '')
@@ -126,13 +139,26 @@ function RouteSync() {
 }
 
 function AppShell() {
-  const { mode, activeModal, appReady, dpr, xrMode, setDpr, setQuality, setManifest, setAppReady, setXrSupported } = useAppStore(
+  const {
+    mode,
+    activeModal,
+    appReady,
+    dpr,
+    xrMode,
+    buildingExplorerOpen,
+    setDpr,
+    setQuality,
+    setManifest,
+    setAppReady,
+    setXrSupported,
+  } = useAppStore(
     useShallow((s) => ({
       mode: s.mode,
       activeModal: s.activeModal,
       appReady: s.appReady,
       dpr: s.dpr,
       xrMode: s.xrMode,
+      buildingExplorerOpen: s.buildingExplorerOpen,
       setDpr: s.setDpr,
       setQuality: s.setQuality,
       setManifest: s.setManifest,
@@ -147,6 +173,7 @@ function AppShell() {
     Host: ComponentType<{ store: XRStore; children: ReactNode }>
   } | null>(null)
   const [XrLayerComp, setXrLayerComp] = useState<ComponentType | null>(null)
+  const [ExplorerMod, setExplorerMod] = useState<(VrModeModule & { __offline?: boolean }) | null>(null)
 
   const [vrModule, setVrModule] = useState<(VrModeModule & { __offline?: boolean }) | null>(null)
   const [vrRetry, setVrRetry] = useState(0)
@@ -292,8 +319,22 @@ function AppShell() {
     }
   }, [registryReady, activeModal, CatalogHost.comp])
 
+  // 5b. Lazy-load 3D Building Floor-Cut Explorer only when opened
+  useEffect(() => {
+    if (!registryReady || !buildingExplorerOpen || ExplorerMod) return
+    let cancelled = false
+    fetchRemoteModule<VrModeModule>('remote_vr/BuildingExplorer').then((mod) => {
+      if (!cancelled) setExplorerMod(mod)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [registryReady, buildingExplorerOpen, ExplorerMod])
+
   const ActiveScene = vrModule && !vrModule.__offline ? vrModule.Scene : null
   const ActiveOverlay = vrModule && !vrModule.__offline ? vrModule.Overlay : null
+  const ActiveExplorerScene = ExplorerMod && !ExplorerMod.__offline ? ExplorerMod.Scene : null
+  const ActiveExplorerOverlay = ExplorerMod && !ExplorerMod.__offline ? ExplorerMod.Overlay : null
   const ActiveLocation = LocationPage.comp
   const ActiveCatalog = CatalogHost.comp
 
@@ -310,7 +351,9 @@ function AppShell() {
         aria-label="Không gian 360 độ thực tế Fenica — Toàn cảnh. Dùng chuột hoặc phím mũi tên, WASD để xoay, cộng trừ để phóng to thu nhỏ, nhấn dấu hỏi để xem phím tắt."
         tabIndex={0}
         className={`fixed inset-0 z-0 transition-opacity duration-300 ${
-          mode === 'location' ? 'pointer-events-none opacity-0' : 'opacity-100 cursor-grab active:cursor-grabbing'
+          mode === 'location' && !buildingExplorerOpen
+            ? 'pointer-events-none opacity-0'
+            : 'opacity-100 cursor-grab active:cursor-grabbing'
         }`}
       >
         <RemoteBoundary name="WebGL 3D">
@@ -365,8 +408,14 @@ function AppShell() {
             <AdaptiveDpr pixelated />
             <AdaptiveEvents />
             <CanvasResume active={activeModal === null && !inXr} />
-            <CameraRig />
-            {xrBundle ? (
+            {!buildingExplorerOpen && <CameraRig />}
+            {buildingExplorerOpen && !inXr ? (
+              ActiveExplorerScene ? (
+                <Suspense fallback={null}>
+                  <ActiveExplorerScene />
+                </Suspense>
+              ) : null
+            ) : xrBundle ? (
               <xrBundle.Host store={xrBundle.store}>
                 {mode !== 'location' && ActiveScene && (
                   <Suspense fallback={null}>
@@ -419,8 +468,17 @@ function AppShell() {
         <RemoteErrorFallback name="không gian VR 3D (remote_vr)" onRetry={() => setVrRetry((n) => n + 1)} />
       )}
 
-      {/* Remote 2D Overlay slot for active VR mode (hidden inside stereo XR sessions) */}
-      {!inXr && mode !== 'location' && ActiveOverlay && (
+      {/* 3D Building Floor-Cut Explorer Overlay */}
+      {!inXr && buildingExplorerOpen && ActiveExplorerOverlay && (
+        <RemoteBoundary name="Mô hình 3D cắt tầng">
+          <Suspense fallback={null}>
+            <ActiveExplorerOverlay />
+          </Suspense>
+        </RemoteBoundary>
+      )}
+
+      {/* Remote 2D Overlay slot for active VR mode (hidden inside stereo XR sessions or 3D explorer) */}
+      {!inXr && !buildingExplorerOpen && mode !== 'location' && ActiveOverlay && (
         <RemoteBoundary name="VR Overlay">
           <Suspense fallback={null}>
             <ActiveOverlay />
@@ -429,7 +487,8 @@ function AppShell() {
       )}
 
       {/* Remote Location Map page */}
-      {mode === 'location' &&
+      {!buildingExplorerOpen &&
+        mode === 'location' &&
         (LocationPage.offline ? (
           <RemoteErrorFallback name="sơ đồ vị trí (remote_location)" onRetry={() => setLocRetry((n) => n + 1)} />
         ) : (
@@ -442,10 +501,10 @@ function AppShell() {
           )
         ))}
 
-      {/* Host Chrome (hidden inside stereo XR sessions — replaced by Spatial Floating Dock) */}
+      {/* Host Chrome (hidden inside stereo XR sessions or 3D explorer) */}
       <TopBar onEnterXr={handleEnterXr} />
-      {!inXr && <CompassTicker />}
-      {!inXr && <BottomDock />}
+      {!inXr && !buildingExplorerOpen && <CompassTicker />}
+      {!inXr && !buildingExplorerOpen && <BottomDock />}
 
       {/* Remote Catalog ModalHost (lazy-loaded on first modal open) */}
       {activeModal !== null &&

@@ -131,6 +131,8 @@ for (const remote of REMOTES) {
 rewriteManifests(path.join(OUT_DIR, 'projects'))
 
 verifyFile(path.join(OUT_DIR, 'index.html'))
+verifyFile(path.join(OUT_DIR, 'models', 'project.glb'))
+verifyFile(path.join(OUT_DIR, 'models', 'project.usdz'))
 for (const remote of REMOTES) {
   verifyFile(path.join(OUT_DIR, 'remotes', remote.slug, 'mf-manifest.json'))
 }

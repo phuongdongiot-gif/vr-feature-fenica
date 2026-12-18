@@ -30,5 +30,7 @@ export {
   getYoutubeThumb,
   getYoutubeEmbedUrl,
   getYoutubeWatchUrl,
+  supportsArQuickLook,
+  isIosNonSafari,
   type YoutubeThumbQuality,
 } from './utils'

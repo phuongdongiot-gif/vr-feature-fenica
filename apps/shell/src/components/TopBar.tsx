@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Info,
   Keyboard,
+  Layers,
   Map as MapIcon,
   Maximize2,
   Menu,
@@ -28,7 +29,7 @@ import {
 } from 'lucide-react'
 import { animated, useSpring } from '@react-spring/web'
 import { useAppStore, useShallow, type ActiveModal } from '@vr/state'
-import { useClickOutside, useFullscreen, useKeydown } from '@vr/ui-kit'
+import { isIosNonSafari, supportsArQuickLook, useClickOutside, useFullscreen, useKeydown } from '@vr/ui-kit'
 import { prefetchCatalog } from '../registry'
 import { Compass } from './Compass'
 
@@ -88,6 +89,8 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
     xrSupported,
     gyroEnabled,
     setGyroEnabled,
+    buildingExplorerOpen,
+    openBuildingExplorer,
   } = useAppStore(
     useShallow((s) => ({
       mode: s.mode,
@@ -117,6 +120,8 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
       xrSupported: s.xrSupported,
       gyroEnabled: s.gyroEnabled,
       setGyroEnabled: s.setGyroEnabled,
+      buildingExplorerOpen: s.buildingExplorerOpen,
+      openBuildingExplorer: s.openBuildingExplorer,
     }))
   )
 
@@ -145,6 +150,8 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
   }, mobileMenu || xrMenuOpen || cinemaMode)
 
   const canGyro = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window && navigator.maxTouchPoints > 0
+  const canQuickLook = supportsArQuickLook()
+  const iosNonSafari = isIosNonSafari()
   const isCinema = cinemaMode
 
   const toggleGyro = async () => {
@@ -220,7 +227,7 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
     config: { tension: 320, friction: 28 },
   })
 
-  if (xrMode !== 'none') return null
+  if (xrMode !== 'none' || buildingExplorerOpen) return null
 
   return (
     <>
@@ -367,7 +374,7 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
                       <span>Vào kính VR (8K Stereo)</span>
                     </button>
                   )}
-                  {xrSupported.ar && (
+                  {xrSupported.ar ? (
                     <button
                       type="button"
                       role="menuitem"
@@ -380,7 +387,37 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
                       <Building2 className="h-4 w-4 shrink-0 text-teal-300" aria-hidden="true" />
                       <span>Sa bàn AR 3D trên bàn</span>
                     </button>
-                  )}
+                  ) : canQuickLook ? (
+                    <a
+                      rel="ar"
+                      href="/models/project.usdz#allowsContentScaling=1"
+                      role="menuitem"
+                      onClick={() => setXrMenuOpen(false)}
+                      className="relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-white transition hover:bg-teal-500/20 hover:text-teal-200 active:scale-95"
+                    >
+                      <img
+                        src="/images/og-fenica.webp"
+                        alt=""
+                        width={16}
+                        height={16}
+                        className="pointer-events-none absolute inset-0 h-full w-full rounded-xl opacity-0"
+                      />
+                      <Building2 className="h-4 w-4 shrink-0 text-teal-300" aria-hidden="true" />
+                      <span>Sa bàn AR 3D (Quick Look)</span>
+                    </a>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setXrMenuOpen(false)
+                      openBuildingExplorer({ floor: null })
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-white transition hover:bg-gold-500/20 hover:text-gold-300 active:scale-95"
+                  >
+                    <Layers className="h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" />
+                    <span>Mô hình 3D &amp; Cắt tầng</span>
+                  </button>
                   {canGyro && (
                     <button
                       type="button"
@@ -405,9 +442,11 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
                     <Sparkles className="h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" />
                     <span>{isCinema ? 'Thoát chế độ Rạp chiếu' : 'Chế độ Rạp chiếu (ẩn UI)'}</span>
                   </button>
-                  {!xrSupported.vr && !xrSupported.ar && (
+                  {!xrSupported.vr && !xrSupported.ar && !canQuickLook && (
                     <p className="mt-1 border-t border-white/10 px-2.5 pt-2 pb-1 text-[10px] leading-relaxed text-slate-300/85">
-                      Mở link trên Meta Quest 3, Pico 4, Apple Vision Pro hoặc Chrome Android để bật kính VR / Sa bàn AR.
+                      {iosNonSafari
+                        ? 'Mở link trực tiếp bằng trình duyệt Safari trên iPhone để bật Sa bàn AR Quick Look.'
+                        : 'Mở link trên Safari iPhone, Meta Quest 3, Pico 4, Apple Vision Pro hoặc Chrome Android để bật kính VR / Sa bàn AR.'}
                     </p>
                   )}
                 </div>
@@ -511,19 +550,31 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
             <ToolTipLabel text={showHotspots ? 'Ẩn điểm tương tác' : 'Hiện điểm tương tác'} shortcut="H" />
           </button>
           {mode === 'reality' && realitySceneId === 'scene-1' && (
-            <button
-              type="button"
-              tabIndex={rightCollapsed ? -1 : 0}
-              onClick={toggleModel3D}
-              aria-label={showModel3D ? 'Ẩn khối nhà 3D' : 'Hiện khối nhà 3D'}
-              aria-pressed={showModel3D}
-              className={`group relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:bg-white/12 active:scale-95 ${
-                showModel3D ? 'text-gold-300' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Building2 className="h-4 w-4" aria-hidden="true" />
-              <ToolTipLabel text={showModel3D ? 'Ẩn khối nhà 3D' : 'Hiện khối nhà 3D'} />
-            </button>
+            <>
+              <button
+                type="button"
+                tabIndex={rightCollapsed ? -1 : 0}
+                onClick={toggleModel3D}
+                aria-label={showModel3D ? 'Ẩn khối nhà 3D' : 'Hiện khối nhà 3D'}
+                aria-pressed={showModel3D}
+                className={`group relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:bg-white/12 active:scale-95 ${
+                  showModel3D ? 'text-gold-300' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Building2 className="h-4 w-4" aria-hidden="true" />
+                <ToolTipLabel text={showModel3D ? 'Ẩn khối nhà 3D' : 'Hiện khối nhà 3D'} />
+              </button>
+              <button
+                type="button"
+                tabIndex={rightCollapsed ? -1 : 0}
+                onClick={() => openBuildingExplorer({ floor: null })}
+                aria-label="Xem mô hình 3D cắt tầng"
+                className="group relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-slate-100 transition-all duration-200 hover:bg-white/12 hover:text-gold-300 active:scale-95"
+              >
+                <Layers className="h-4 w-4" aria-hidden="true" />
+                <ToolTipLabel text="Mô hình 3D cắt tầng" />
+              </button>
+            </>
           )}
           <button
             type="button"

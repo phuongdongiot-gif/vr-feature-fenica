@@ -92,6 +92,11 @@ export interface ViewerSlice {
   toggleXrDock: () => void
   xrOriginYaw: number
   setXrOriginYaw: (yaw: number) => void
+  buildingExplorerOpen: boolean
+  selectedFloorIndex: number | null
+  openBuildingExplorer: (opts?: { floor?: number | null; unitCode?: string | null }) => void
+  closeBuildingExplorer: () => void
+  setSelectedFloorIndex: (floor: number | null) => void
 }
 
 export interface ModalSlice {
@@ -100,6 +105,10 @@ export interface ModalSlice {
   closeModal: () => void
   preselectedUnitId: string | null
   setPreselectedUnitId: (id: string | null) => void
+  preselectedFloorIndex: number | null
+  setPreselectedFloorIndex: (floor: number | null) => void
+  preselectedLeadUnitType: string | null
+  setPreselectedLeadUnitType: (t: string | null) => void
   roomDrawerOpen: boolean
   setRoomDrawerOpen: (v: boolean) => void
   toggleRoomDrawer: () => void
@@ -204,6 +213,7 @@ const createNavigationSlice: SliceCreator<NavigationSlice> = (set) => ({
     set(
       (state) => ({
         mode,
+        buildingExplorerOpen: state.mode !== mode ? false : state.buildingExplorerOpen,
         // Preserve activeModal when RouteSync re-applies the same mode (e.g. /vi-tri -> / + openModal('map'))
         activeModal: state.mode !== mode ? null : state.activeModal,
         apartmentRoomId:
@@ -364,6 +374,7 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
     set(
       (s) => ({
         xrMode,
+        buildingExplorerOpen: xrMode !== 'none' ? false : s.buildingExplorerOpen,
         sceneTransition: null,
         autoRotate: xrMode !== 'none' ? false : s.autoRotate,
         activeModal: xrMode !== 'none' ? null : s.activeModal,
@@ -391,15 +402,47 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
 
   xrOriginYaw: 0,
   setXrOriginYaw: (xrOriginYaw) => set({ xrOriginYaw }, false, 'viewer/setXrOriginYaw'),
+
+  buildingExplorerOpen: false,
+  selectedFloorIndex: null,
+  openBuildingExplorer: (opts) =>
+    set(
+      (s) => ({
+        buildingExplorerOpen: true,
+        activeModal: null,
+        shortcutsOpen: false,
+        autoRotate: false,
+        selectedFloorIndex: opts?.floor !== undefined ? opts.floor : s.selectedFloorIndex,
+        preselectedUnitId: opts?.unitCode !== undefined ? opts.unitCode : s.preselectedUnitId,
+      }),
+      false,
+      'viewer/openBuildingExplorer'
+    ),
+  closeBuildingExplorer: () =>
+    set({ buildingExplorerOpen: false }, false, 'viewer/closeBuildingExplorer'),
+  setSelectedFloorIndex: (selectedFloorIndex) =>
+    set({ selectedFloorIndex }, false, 'viewer/setSelectedFloorIndex'),
 })
 
 const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
   activeModal: null,
-  openModal: (activeModal) => set({ activeModal, shortcutsOpen: false }, false, 'modal/open'),
-  closeModal: () => set({ activeModal: null, preselectedUnitId: null }, false, 'modal/close'),
+  openModal: (activeModal) =>
+    set({ activeModal, shortcutsOpen: false, buildingExplorerOpen: false }, false, 'modal/open'),
+  closeModal: () =>
+    set(
+      { activeModal: null, preselectedUnitId: null, preselectedFloorIndex: null, preselectedLeadUnitType: null },
+      false,
+      'modal/close'
+    ),
 
   preselectedUnitId: null,
   setPreselectedUnitId: (preselectedUnitId) => set({ preselectedUnitId }, false, 'modal/setPreselectedUnit'),
+  preselectedFloorIndex: null,
+  setPreselectedFloorIndex: (preselectedFloorIndex) =>
+    set({ preselectedFloorIndex }, false, 'modal/setPreselectedFloor'),
+  preselectedLeadUnitType: null,
+  setPreselectedLeadUnitType: (preselectedLeadUnitType) =>
+    set({ preselectedLeadUnitType }, false, 'modal/setPreselectedLeadUnitType'),
 
   roomDrawerOpen: !isMobileInitial(),
   setRoomDrawerOpen: (roomDrawerOpen) => set({ roomDrawerOpen }, false, 'modal/setRoomDrawerOpen'),

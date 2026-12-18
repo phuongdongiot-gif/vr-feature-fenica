@@ -11,3 +11,5 @@ _tmp_src
 test-results
 playwright-report
 *.tsbuildinfo
+*.blend
+*.blend1

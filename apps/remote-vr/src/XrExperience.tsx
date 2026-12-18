@@ -909,6 +909,14 @@ function ArTabletopModelInner({
 
   const { centeredScale, centerOffset } = useMemo(() => {
     configureBuildingGltf(gltf.scene, gl)
+    gltf.scene.traverse((obj) => {
+      if (obj.name.startsWith('Floor_') || obj.name === 'Roof') {
+        obj.visible = true
+        if (typeof obj.userData.__baseY === 'number') {
+          obj.position.y = obj.userData.__baseY
+        }
+      }
+    })
     const box = new THREE.Box3().setFromObject(gltf.scene)
     const size = new THREE.Vector3()
     const center = new THREE.Vector3()
