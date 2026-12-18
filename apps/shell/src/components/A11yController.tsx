@@ -28,6 +28,7 @@ const MODAL_LABELS: Record<Exclude<ActiveModal, null>, string> = {
   video: 'Video giới thiệu',
   utilities: 'Tiện ích dự án',
   brochure: 'Brochure dự án',
+  legal: 'Tài liệu pháp lý',
   blueprint: 'Hạ tầng khu vực',
   lead: 'Đăng ký tư vấn',
 }

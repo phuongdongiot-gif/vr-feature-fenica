@@ -1,4 +1,4 @@
-import { Component, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { Canvas, useThree } from '@react-three/fiber'
@@ -49,6 +49,67 @@ function CanvasResume({ active }: { active: boolean }) {
     if (active) invalidate()
   }, [active, invalidate])
   return null
+}
+
+function CameraArBackdrop({ onFail }: { onFail: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    let active = true
+    let stream: MediaStream | null = null
+    const notifyFail = (msg: string) => {
+      if (!active) return
+      pickerListeners.forEach((fn) => fn(msg))
+      onFail()
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      notifyFail('Trình duyệt chưa hỗ trợ Camera AR (cần mở qua HTTPS trên điện thoại).')
+      return
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      .then((media) => {
+        if (!active) {
+          media.getTracks().forEach((t) => t.stop())
+          return
+        }
+        stream = media
+        const video = videoRef.current
+        if (video) {
+          video.srcObject = media
+          void video.play().catch(() => {})
+        }
+      })
+      .catch(() => {
+        notifyFail('Không thể bật camera sau. Hãy cấp quyền Camera trong trình duyệt để dùng chế độ AR.')
+      })
+
+    return () => {
+      active = false
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop())
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null
+      }
+    }
+  }, [onFail])
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted
+      aria-label="Nền camera thực tế chế độ AR"
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover"
+    />
+  )
 }
 
 function PickerToast() {
@@ -121,6 +182,12 @@ function RouteSync() {
       openModal('map')
       return
     }
+    if (pathname.startsWith('/tai-lieu-phap-ly')) {
+      navigate('/', { replace: true })
+      setMode('reality')
+      openModal('legal')
+      return
+    }
 
     if (pathname.startsWith('/3d')) {
       setMode('virtual')
@@ -146,11 +213,13 @@ function AppShell() {
     dpr,
     xrMode,
     buildingExplorerOpen,
+    cameraArActive,
     setDpr,
     setQuality,
     setManifest,
     setAppReady,
     setXrSupported,
+    setCameraArActive,
   } = useAppStore(
     useShallow((s) => ({
       mode: s.mode,
@@ -159,11 +228,13 @@ function AppShell() {
       dpr: s.dpr,
       xrMode: s.xrMode,
       buildingExplorerOpen: s.buildingExplorerOpen,
+      cameraArActive: s.cameraArActive,
       setDpr: s.setDpr,
       setQuality: s.setQuality,
       setManifest: s.setManifest,
       setAppReady: s.setAppReady,
       setXrSupported: s.setXrSupported,
+      setCameraArActive: s.setCameraArActive,
     }))
   )
   const inXr = xrMode !== 'none'
@@ -241,6 +312,20 @@ function AppShell() {
     },
     [xrBundle]
   )
+
+  // Allow remote modules (e.g. BuildingExplorer) to enter WebXR AR/VR directly
+  useEffect(() => {
+    const onEnter = (e: Event) => {
+      const target = (e as CustomEvent<'vr' | 'ar'>).detail
+      if (target === 'ar' || target === 'vr') handleEnterXr(target)
+    }
+    window.addEventListener('fenica:enter-xr', onEnter)
+    return () => window.removeEventListener('fenica:enter-xr', onEnter)
+  }, [handleEnterXr])
+
+  const handleCameraArFail = useCallback(() => {
+    setCameraArActive(false)
+  }, [setCameraArActive])
 
   // Preload 3D Spatial XR UI layer as soon as XR hardware is detected so entering VR shows hotspots immediately
   useEffect(() => {
@@ -337,11 +422,35 @@ function AppShell() {
   const ActiveExplorerOverlay = ExplorerMod && !ExplorerMod.__offline ? ExplorerMod.Overlay : null
   const ActiveLocation = LocationPage.comp
   const ActiveCatalog = CatalogHost.comp
+  const showCameraBackdrop = cameraArActive && buildingExplorerOpen && !inXr
+
+  const canvasSceneContent =
+    buildingExplorerOpen && !inXr ? (
+      ActiveExplorerScene ? (
+        <Suspense fallback={null}>
+          <ActiveExplorerScene />
+        </Suspense>
+      ) : null
+    ) : (
+      <>
+        {mode !== 'location' && ActiveScene && (
+          <Suspense fallback={null}>
+            <ActiveScene key={sceneResetKey} />
+          </Suspense>
+        )}
+        {inXr && XrLayerComp && (
+          <Suspense fallback={null}>
+            <XrLayerComp />
+          </Suspense>
+        )}
+      </>
+    )
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-navy-900">
       <SkipLinks />
       <RouteSync />
+      {showCameraBackdrop && <CameraArBackdrop onFail={handleCameraArFail} />}
 
       {/* 1 Persistent WebGL Canvas owned by Host Shell */}
       <main
@@ -350,7 +459,7 @@ function AppShell() {
         aria-roledescription="Trình xem thực tế ảo 360 độ"
         aria-label="Không gian 360 độ thực tế Fenica — Toàn cảnh. Dùng chuột hoặc phím mũi tên, WASD để xoay, cộng trừ để phóng to thu nhỏ, nhấn dấu hỏi để xem phím tắt."
         tabIndex={0}
-        className={`fixed inset-0 z-0 transition-opacity duration-300 ${
+        className={`fixed inset-0 ${showCameraBackdrop ? 'z-[1]' : 'z-0'} transition-opacity duration-300 ${
           mode === 'location' && !buildingExplorerOpen
             ? 'pointer-events-none opacity-0'
             : 'opacity-100 cursor-grab active:cursor-grabbing'
@@ -362,6 +471,7 @@ function AppShell() {
             dpr={[1, dpr]}
             camera={{ position: [0, 0, 0.1], fov: 74, near: 0.1, far: 1500 }}
             gl={{
+              alpha: true,
               powerPreference: 'high-performance',
               antialias: true,
               toneMapping: THREE.ACESFilmicToneMapping,
@@ -409,33 +519,7 @@ function AppShell() {
             <AdaptiveEvents />
             <CanvasResume active={activeModal === null && !inXr} />
             {!buildingExplorerOpen && <CameraRig />}
-            {buildingExplorerOpen && !inXr ? (
-              ActiveExplorerScene ? (
-                <Suspense fallback={null}>
-                  <ActiveExplorerScene />
-                </Suspense>
-              ) : null
-            ) : xrBundle ? (
-              <xrBundle.Host store={xrBundle.store}>
-                {mode !== 'location' && ActiveScene && (
-                  <Suspense fallback={null}>
-                    <ActiveScene key={sceneResetKey} />
-                  </Suspense>
-                )}
-                {inXr && XrLayerComp && (
-                  <Suspense fallback={null}>
-                    <XrLayerComp />
-                  </Suspense>
-                )}
-              </xrBundle.Host>
-            ) : (
-              mode !== 'location' &&
-              ActiveScene && (
-                <Suspense fallback={null}>
-                  <ActiveScene key={sceneResetKey} />
-                </Suspense>
-              )
-            )}
+            {xrBundle ? <xrBundle.Host store={xrBundle.store}>{canvasSceneContent}</xrBundle.Host> : canvasSceneContent}
           </Canvas>
         </RemoteBoundary>
       </main>

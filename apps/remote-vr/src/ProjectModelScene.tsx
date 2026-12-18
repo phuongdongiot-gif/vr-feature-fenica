@@ -35,12 +35,19 @@ export function configureBuildingGltf(root: THREE.Object3D, gl: THREE.WebGLRende
 
   if (root.userData.__configured) return
   root.userData.__configured = true
+  // Capture resting Y on every top-level floor slice once before any animation runs
+  for (const child of root.children) {
+    if (typeof child.userData.__baseY !== 'number') {
+      child.userData.__baseY = child.position.y
+    }
+  }
   const maxAniso = Math.min(4, gl.capabilities.getMaxAnisotropy() || 1)
   root.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh
       mesh.renderOrder = 20
-      mesh.frustumCulled = true
+      // Disable frustum culling so quantized floor slices never disappear at low orbit angles or during lifts
+      mesh.frustumCulled = false
       // Disable expensive per-frame pointer raycasting against 633k triangles
       mesh.raycast = () => {}
       if (mesh.material) {

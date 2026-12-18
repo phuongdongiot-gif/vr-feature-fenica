@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   Building2,
+  Camera,
   ChevronRight,
   ChevronUp,
   Compass as CompassIcon,
   Crosshair,
   Eye,
   EyeOff,
+  FileCheck2,
   Glasses,
   Grid2x2,
   Image as ImageIcon,
@@ -29,7 +31,7 @@ import {
 } from 'lucide-react'
 import { animated, useSpring } from '@react-spring/web'
 import { useAppStore, useShallow, type ActiveModal } from '@vr/state'
-import { isIosNonSafari, supportsArQuickLook, useClickOutside, useFullscreen, useKeydown } from '@vr/ui-kit'
+import { getArQuickLookUrl, isIosNonSafari, supportsArQuickLook, useClickOutside, useFullscreen, useKeydown } from '@vr/ui-kit'
 import { prefetchCatalog } from '../registry'
 import { Compass } from './Compass'
 
@@ -41,6 +43,7 @@ const MENU_ITEMS: { id: ActiveModal; label: string; icon: typeof Info }[] = [
   { id: 'video', label: 'Video', icon: PlaySquare },
   { id: 'map', label: 'Bản đồ', icon: MapIcon },
   { id: 'brochure', label: 'Brochure', icon: BookOpen },
+  { id: 'legal', label: 'Pháp lý', icon: FileCheck2 },
   { id: 'news', label: 'Tin tức', icon: Newspaper },
 ]
 
@@ -390,7 +393,7 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
                   ) : canQuickLook ? (
                     <a
                       rel="ar"
-                      href="/models/project.usdz#allowsContentScaling=1"
+                      href={getArQuickLookUrl()}
                       role="menuitem"
                       onClick={() => setXrMenuOpen(false)}
                       className="relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-white transition hover:bg-teal-500/20 hover:text-teal-200 active:scale-95"
@@ -406,6 +409,20 @@ export function TopBar({ onEnterXr }: { onEnterXr?: (mode: 'vr' | 'ar') => void 
                       <span>Sa bàn AR 3D (Quick Look)</span>
                     </a>
                   ) : null}
+                  {(canQuickLook || iosNonSafari || (!xrSupported.ar && canGyro)) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setXrMenuOpen(false)
+                        openBuildingExplorer({ floor: null, cameraAr: true })
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-white transition hover:bg-teal-500/20 hover:text-teal-200 active:scale-95"
+                    >
+                      <Camera className="h-4 w-4 shrink-0 text-teal-300" aria-hidden="true" />
+                      <span>Camera AR (cắt tầng trực tiếp)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"

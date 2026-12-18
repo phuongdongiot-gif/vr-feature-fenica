@@ -94,9 +94,11 @@ export interface ViewerSlice {
   setXrOriginYaw: (yaw: number) => void
   buildingExplorerOpen: boolean
   selectedFloorIndex: number | null
-  openBuildingExplorer: (opts?: { floor?: number | null; unitCode?: string | null }) => void
+  cameraArActive: boolean
+  openBuildingExplorer: (opts?: { floor?: number | null; unitCode?: string | null; cameraAr?: boolean }) => void
   closeBuildingExplorer: () => void
   setSelectedFloorIndex: (floor: number | null) => void
+  setCameraArActive: (active: boolean) => void
 }
 
 export interface ModalSlice {
@@ -375,6 +377,7 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
       (s) => ({
         xrMode,
         buildingExplorerOpen: xrMode !== 'none' ? false : s.buildingExplorerOpen,
+        cameraArActive: xrMode !== 'none' ? false : s.cameraArActive,
         sceneTransition: null,
         autoRotate: xrMode !== 'none' ? false : s.autoRotate,
         activeModal: xrMode !== 'none' ? null : s.activeModal,
@@ -405,6 +408,7 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
 
   buildingExplorerOpen: false,
   selectedFloorIndex: null,
+  cameraArActive: false,
   openBuildingExplorer: (opts) =>
     set(
       (s) => ({
@@ -414,20 +418,23 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
         autoRotate: false,
         selectedFloorIndex: opts?.floor !== undefined ? opts.floor : s.selectedFloorIndex,
         preselectedUnitId: opts?.unitCode !== undefined ? opts.unitCode : s.preselectedUnitId,
+        cameraArActive: opts?.cameraAr !== undefined ? opts.cameraAr : s.cameraArActive,
       }),
       false,
       'viewer/openBuildingExplorer'
     ),
   closeBuildingExplorer: () =>
-    set({ buildingExplorerOpen: false }, false, 'viewer/closeBuildingExplorer'),
+    set({ buildingExplorerOpen: false, cameraArActive: false }, false, 'viewer/closeBuildingExplorer'),
   setSelectedFloorIndex: (selectedFloorIndex) =>
     set({ selectedFloorIndex }, false, 'viewer/setSelectedFloorIndex'),
+  setCameraArActive: (cameraArActive) =>
+    set({ cameraArActive }, false, 'viewer/setCameraArActive'),
 })
 
 const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
   activeModal: null,
   openModal: (activeModal) =>
-    set({ activeModal, shortcutsOpen: false, buildingExplorerOpen: false }, false, 'modal/open'),
+    set({ activeModal, shortcutsOpen: false, buildingExplorerOpen: false, cameraArActive: false }, false, 'modal/open'),
   closeModal: () =>
     set(
       { activeModal: null, preselectedUnitId: null, preselectedFloorIndex: null, preselectedLeadUnitType: null },

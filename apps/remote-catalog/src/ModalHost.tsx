@@ -10,6 +10,7 @@ const MODAL_LOADERS = {
   video: () => import('./VideoModal'),
   map: () => import('./MapModal'),
   brochure: () => import('./BrochureModal'),
+  legal: () => import('./LegalDocsModal'),
   news: () => import('./NewsModal'),
   lead: () => import('./LeadModal'),
   blueprint: () => import('./InfrastructureModal'),
@@ -48,6 +49,7 @@ const GalleryModal = lazy(MODAL_LOADERS.gallery)
 const VideoModal = lazy(MODAL_LOADERS.video)
 const MapModal = lazy(MODAL_LOADERS.map)
 const BrochureModal = lazy(MODAL_LOADERS.brochure)
+const LegalDocsModal = lazy(MODAL_LOADERS.legal)
 const NewsModal = lazy(MODAL_LOADERS.news)
 const LeadModal = lazy(MODAL_LOADERS.lead)
 const InfrastructureModal = lazy(MODAL_LOADERS.blueprint)
@@ -77,6 +79,7 @@ export default function ModalHost() {
       {active === 'video' && <VideoModal open onClose={close} />}
       {active === 'map' && <MapModal open onClose={close} />}
       {active === 'brochure' && <BrochureModal open onClose={close} />}
+      {active === 'legal' && <LegalDocsModal open onClose={close} />}
       {active === 'news' && <NewsModal open onClose={close} />}
       {active === 'lead' && <LeadModal open onClose={close} />}
       {active === 'blueprint' && <InfrastructureModal open onClose={close} />}

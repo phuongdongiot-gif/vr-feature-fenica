@@ -16,6 +16,7 @@ export type ActiveModal =
   | 'video'
   | 'utilities'
   | 'brochure'
+  | 'legal'
   | 'blueprint'
   | 'lead'
 

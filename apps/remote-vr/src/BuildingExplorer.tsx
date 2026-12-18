@@ -7,6 +7,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import {
   ArrowLeft,
   Building2,
+  Camera,
+  CameraOff,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -16,12 +18,14 @@ import {
   Grid2x2,
   Layers,
   MapPin,
+  Moon,
   RotateCcw,
+  Sun,
+  Sunset,
 } from 'lucide-react'
 import {
   BUILDING_BOUNDS,
   BUILDING_FLOORS,
-  FLOOR_NODE_ORDER,
   UTILITIES_FLOOR_1,
   UTILITIES_FLOOR_2,
   formatFloorUnitCode,
@@ -36,51 +40,48 @@ import {
   type FloorPin,
 } from '@vr/data-fenica'
 import { useAppStore, useShallow } from '@vr/state'
-import { supportsArQuickLook } from '@vr/ui-kit'
+import { getArQuickLookUrl, supportsArQuickLook } from '@vr/ui-kit'
 import { configureBuildingGltf } from './ProjectModelScene'
+import {
+  AR_LIGHTING_ORDER,
+  AR_LIGHTING_PRESETS,
+  BLOCK_A_RAW,
+  BLOCK_B_RAW,
+  PLAN_CENTER_RAW_X,
+  PLAN_CENTER_RAW_Z,
+  PLAN_PX_SCALE_X,
+  PLAN_PX_SCALE_Y,
+  PLAN_RAW_D,
+  PLAN_RAW_W,
+  getFloorRank,
+  type ArLightingMode,
+} from './arBuildingShared'
 
 const STUDIO_SCALE = 0.015
 const CENTER_X = (BUILDING_BOUNDS.xMin + BUILDING_BOUNDS.xMax) * 0.5
 const CENTER_Z = (BUILDING_BOUNDS.zMin + BUILDING_BOUNDS.zMax) * 0.5
 const BASE_Y = 0
 
-// Exact mapping from 8000x4500 architectural floor plan WebP to raw 3D tower footprint (Z > 100):
-// Image towers: x=[770..7250] (6480px), y=[1455..3655] (2200px)
-// 3D towers:    X=[356.8..1363.2] (1006.4), Blender_Y=[206.9..550.4] (343.5)
-const PLAN_PX_SCALE_X = (1363.2 - 356.8) / (7250 - 770)
-const PLAN_PX_SCALE_Y = (550.4 - 206.9) / (3655 - 1455)
-const PLAN_WORLD_W = 8000 * PLAN_PX_SCALE_X * STUDIO_SCALE
-const PLAN_WORLD_D = 4500 * PLAN_PX_SCALE_Y * STUDIO_SCALE
-const PLAN_CENTER_RAW_X = 356.8 + (4000 - 770) * PLAN_PX_SCALE_X
-const PLAN_CENTER_RAW_Z = -(550.4 - (2250 - 1455) * PLAN_PX_SCALE_Y)
+const PLAN_WORLD_W = PLAN_RAW_W * STUDIO_SCALE
+const PLAN_WORLD_D = PLAN_RAW_D * STUDIO_SCALE
 const PLAN_OFFSET_X = (PLAN_CENTER_RAW_X - CENTER_X) * STUDIO_SCALE
 const PLAN_OFFSET_Z = (PLAN_CENTER_RAW_Z - CENTER_Z) * STUDIO_SCALE
 
-const BLOCK_A_W = (778.3 - 356.8) * STUDIO_SCALE
-const BLOCK_A_D = (524.9 - 206.9) * STUDIO_SCALE
-const BLOCK_A_X = ((356.8 + 778.3) * 0.5 - CENTER_X) * STUDIO_SCALE
-const BLOCK_A_Z = (-(206.9 + 524.9) * 0.5 - CENTER_Z) * STUDIO_SCALE
+const BLOCK_A_W = BLOCK_A_RAW.w * STUDIO_SCALE
+const BLOCK_A_D = BLOCK_A_RAW.d * STUDIO_SCALE
+const BLOCK_A_X = (BLOCK_A_RAW.x - CENTER_X) * STUDIO_SCALE
+const BLOCK_A_Z = (BLOCK_A_RAW.z - CENTER_Z) * STUDIO_SCALE
 
-const BLOCK_B_W = (1363.2 - 928.1) * STUDIO_SCALE
-const BLOCK_B_D = (550.4 - 234.6) * STUDIO_SCALE
-const BLOCK_B_X = ((928.1 + 1363.2) * 0.5 - CENTER_X) * STUDIO_SCALE
-const BLOCK_B_Z = (-(234.6 + 550.4) * 0.5 - CENTER_Z) * STUDIO_SCALE
-
-const NODE_RANK = new Map(FLOOR_NODE_ORDER.map((name, i) => [name, i]))
+const BLOCK_B_W = BLOCK_B_RAW.w * STUDIO_SCALE
+const BLOCK_B_D = BLOCK_B_RAW.d * STUDIO_SCALE
+const BLOCK_B_X = (BLOCK_B_RAW.x - CENTER_X) * STUDIO_SCALE
+const BLOCK_B_Z = (BLOCK_B_RAW.z - CENTER_Z) * STUDIO_SCALE
 
 type FocusBlock = 'both' | 'A' | 'B'
 
 function navigateApp(path: string) {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent('fenica:navigate', { detail: path }))
-}
-
-function getFloorRank(objName: string): number | null {
-  const direct = NODE_RANK.get(objName)
-  if (direct !== undefined) return direct
-  const base = objName.replace(/[._]\d+$/, '')
-  const stripped = NODE_RANK.get(base)
-  return stripped !== undefined ? stripped : null
 }
 
 function planRectToStudio(rect: [number, number, number, number]) {
@@ -222,30 +223,16 @@ function CutFloorUnitOverlay({
       {level.kind === 'residential' && (
         <>
           {level.blockAHasUnits && (
-            <>
-              {showPlan && (
-                <mesh position={[BLOCK_A_X, cutY - 0.015, BLOCK_A_Z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={30}>
-                  <planeGeometry args={[BLOCK_A_W + 0.28, BLOCK_A_D + 0.28]} />
-                  <meshBasicMaterial color="#07101c" transparent opacity={0.86} depthWrite={false} side={THREE.DoubleSide} />
-                </mesh>
-              )}
-              <GlowRectFrame
-                x={BLOCK_A_X}
-                y={cutY + 0.01}
-                z={BLOCK_A_Z}
-                w={BLOCK_A_W + 0.26}
-                d={BLOCK_A_D + 0.26}
-                thickness={0.07}
-                color="#d4ae6f"
-                opacity={0.78}
-              />
-            </>
-          )}
-          {showPlan && (
-            <mesh position={[BLOCK_B_X, cutY - 0.015, BLOCK_B_Z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={30}>
-              <planeGeometry args={[BLOCK_B_W + 0.28, BLOCK_B_D + 0.28]} />
-              <meshBasicMaterial color="#07101c" transparent opacity={0.86} depthWrite={false} side={THREE.DoubleSide} />
-            </mesh>
+            <GlowRectFrame
+              x={BLOCK_A_X}
+              y={cutY + 0.01}
+              z={BLOCK_A_Z}
+              w={BLOCK_A_W + 0.26}
+              d={BLOCK_A_D + 0.26}
+              thickness={0.07}
+              color="#d4ae6f"
+              opacity={0.78}
+            />
           )}
           <GlowRectFrame
             x={BLOCK_B_X}
@@ -331,7 +318,7 @@ function CutFloorUnitOverlay({
 }
 
 /** Dark-navy architectural slate pedestal with 4 thin outer metallic gold trim bars. */
-function StudioPedestal() {
+function StudioPedestal({ showGrid = true, rimColor = '#d4ae6f' }: { showGrid?: boolean; rimColor?: string }) {
   const bw = 18.8
   const bd = 8.4
   const bh = 0.48
@@ -348,26 +335,26 @@ function StudioPedestal() {
       </mesh>
       <mesh position={[0, rimY, -bd * 0.5]}>
         <boxGeometry args={[bw + rimT, rimH, rimT]} />
-        <meshStandardMaterial color="#d4ae6f" roughness={0.28} metalness={0.72} />
+        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
       </mesh>
       <mesh position={[0, rimY, bd * 0.5]}>
         <boxGeometry args={[bw + rimT, rimH, rimT]} />
-        <meshStandardMaterial color="#d4ae6f" roughness={0.28} metalness={0.72} />
+        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
       </mesh>
       <mesh position={[-bw * 0.5, rimY, 0]}>
         <boxGeometry args={[rimT, rimH, bd + rimT]} />
-        <meshStandardMaterial color="#d4ae6f" roughness={0.28} metalness={0.72} />
+        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
       </mesh>
       <mesh position={[bw * 0.5, rimY, 0]}>
         <boxGeometry args={[rimT, rimH, bd + rimT]} />
-        <meshStandardMaterial color="#d4ae6f" roughness={0.28} metalness={0.72} />
+        <meshStandardMaterial color={rimColor} roughness={0.28} metalness={0.72} />
       </mesh>
-      <gridHelper args={[76, 52, '#1d395c', '#0e1d30']} position={[0, topY - bh - 0.02, 0]} />
+      {showGrid && <gridHelper args={[76, 52, '#1d395c', '#0e1d30']} position={[0, topY - bh - 0.02, 0]} />}
     </group>
   )
 }
 
-function SlicedBuildingModel({ selectedFloor }: { selectedFloor: number | null }) {
+function SlicedBuildingModel({ selectedFloor, exploded }: { selectedFloor: number | null; exploded: boolean }) {
   const { gl, invalidate } = useThree()
   const reducedMotion = useAppStore((s) => s.reducedMotion)
   const gltf = useGLTF('/models/project.glb', false, false, (loader) => {
@@ -377,16 +364,31 @@ function SlicedBuildingModel({ selectedFloor }: { selectedFloor: number | null }
 
   useEffect(() => {
     configureBuildingGltf(gltf.scene, gl)
+    // Iterate ONLY direct children of gltf.scene so multi-primitive meshes inside a Floor_XX Group are never double-lifted
     const list: { obj: THREE.Object3D; rank: number; baseY: number }[] = []
-    gltf.scene.traverse((obj) => {
-      const rank = getFloorRank(obj.name)
+    for (const child of gltf.scene.children) {
+      const rank = getFloorRank(child.name)
       if (rank !== null) {
-        if (typeof obj.userData.__baseY !== 'number') {
-          obj.userData.__baseY = obj.position.y
+        if (typeof child.userData.__baseY !== 'number') {
+          child.userData.__baseY = child.position.y
         }
-        list.push({ obj, rank, baseY: obj.userData.__baseY as number })
+        // Ensure all inner sub-meshes stay visible at their original local Y (0)
+        child.traverse((sub) => {
+          if (sub !== child) {
+            sub.visible = true
+            if (typeof sub.userData.__baseY === 'number') {
+              sub.position.y = sub.userData.__baseY
+            }
+          }
+          if ((sub as THREE.Mesh).isMesh) sub.frustumCulled = false
+        })
+        const baseY = child.userData.__baseY as number
+        const keep = selectedFloor === null ? true : rank <= selectedFloor - 1
+        child.visible = keep
+        child.position.y = baseY + (selectedFloor === null && exploded ? rank * 14 : 0)
+        list.push({ obj: child, rank, baseY })
       }
-    })
+    }
     nodesRef.current = list
     invalidate()
     return () => {
@@ -395,42 +397,49 @@ function SlicedBuildingModel({ selectedFloor }: { selectedFloor: number | null }
         obj.position.y = baseY
       })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gltf.scene, gl, invalidate])
 
-  // Wake demand-mode frameloop whenever selectedFloor changes
+  // Wake demand-mode frameloop whenever selectedFloor or exploded changes
   useEffect(() => {
     if (reducedMotion) {
       for (const { obj, rank, baseY } of nodesRef.current) {
         const keep = selectedFloor === null ? true : rank <= selectedFloor - 1
         obj.visible = keep
-        obj.position.y = baseY
+        obj.position.y = baseY + (selectedFloor === null && exploded ? rank * 14 : 0)
       }
     }
     invalidate()
-  }, [selectedFloor, reducedMotion, invalidate])
+  }, [selectedFloor, exploded, reducedMotion, invalidate])
 
-  // Smoothly lift away floors above selectedFloor and glide them back down when returning
+  // Snappy lift-away for floors above selectedFloor (or fan out in exploded view) so no ghost slabs linger
   useFrame((_, rawDelta) => {
     if (reducedMotion || nodesRef.current.length === 0) return
     const dt = Math.min(rawDelta, 0.05)
+    const alpha = 1 - Math.exp(-18 * dt)
     let dirty = false
     for (const { obj, rank, baseY } of nodesRef.current) {
       const keep = selectedFloor === null ? true : rank <= selectedFloor - 1
-      const targetY = baseY + (keep ? 0 : 210 + (rank - (selectedFloor ?? 0)) * 22)
+      const explodeOffset = selectedFloor === null && exploded ? rank * 14 : 0
+      const targetY = baseY + (keep ? explodeOffset : 48)
       if (keep && !obj.visible) {
         obj.visible = true
-        obj.position.y = Math.max(obj.position.y, baseY + 160)
+        obj.position.y = baseY + 24
+        dirty = true
       }
       if (obj.visible) {
-        const nextY = THREE.MathUtils.lerp(obj.position.y, targetY, 1 - Math.exp(-9.5 * dt))
-        if (Math.abs(nextY - obj.position.y) > 0.25) {
+        const nextY = THREE.MathUtils.lerp(obj.position.y, targetY, alpha)
+        if (Math.abs(nextY - targetY) > 0.25) {
           obj.position.y = nextY
           dirty = true
-        } else {
+        } else if (obj.position.y !== targetY) {
           obj.position.y = targetY
+          dirty = true
         }
-        if (!keep && obj.position.y > baseY + 185) {
+        if (!keep && obj.position.y > baseY + 34) {
           obj.visible = false
+          obj.position.y = baseY + 48
+          dirty = true
         }
       }
     }
@@ -450,6 +459,8 @@ function SlicedBuildingModel({ selectedFloor }: { selectedFloor: number | null }
 // Local transient pub/sub between Scene and Overlay inside the same remote module
 let explorerShowPlan = true
 let explorerFocusBlock: FocusBlock = 'both'
+let explorerLighting: ArLightingMode = 'day'
+let explorerExploded = false
 let resetCamNonce = 0
 const explorerListeners = new Set<() => void>()
 function emitExplorerUi() {
@@ -463,8 +474,19 @@ function setExplorerFocusBlock(next: FocusBlock) {
   explorerFocusBlock = next
   emitExplorerUi()
 }
+function cycleExplorerLighting() {
+  const idx = (AR_LIGHTING_ORDER.indexOf(explorerLighting) + 1) % AR_LIGHTING_ORDER.length
+  explorerLighting = AR_LIGHTING_ORDER[idx]
+  emitExplorerUi()
+}
+function setExplorerExploded(next: boolean) {
+  explorerExploded = next
+  emitExplorerUi()
+}
 function triggerExplorerCamReset() {
   explorerFocusBlock = 'both'
+  explorerExploded = false
+  explorerLighting = 'day'
   resetCamNonce += 1
   emitExplorerUi()
 }
@@ -478,13 +500,19 @@ function useExplorerUiFlag() {
       explorerListeners.delete(fn)
     }
   }, [])
-  return { showPlan: explorerShowPlan, focusBlock: explorerFocusBlock, resetNonce: resetCamNonce }
+  return {
+    showPlan: explorerShowPlan,
+    focusBlock: explorerFocusBlock,
+    lighting: explorerLighting,
+    exploded: explorerExploded,
+    resetNonce: resetCamNonce,
+  }
 }
 
 export function Scene() {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
   const camGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null)
-  const { camera, size, invalidate } = useThree()
+  const { camera, gl, scene, size, invalidate } = useThree()
   const {
     selectedFloorIndex,
     preselectedUnitId,
@@ -492,6 +520,7 @@ export function Scene() {
     hoveredUnitId,
     setHoveredUnitId,
     reducedMotion,
+    cameraArActive,
   } = useAppStore(
     useShallow((s) => ({
       selectedFloorIndex: s.selectedFloorIndex,
@@ -500,9 +529,11 @@ export function Scene() {
       hoveredUnitId: s.hoveredUnitId,
       setHoveredUnitId: s.setHoveredUnitId,
       reducedMotion: s.reducedMotion,
+      cameraArActive: s.cameraArActive,
     }))
   )
-  const { showPlan, focusBlock, resetNonce } = useExplorerUiFlag()
+  const { showPlan, focusBlock, lighting, exploded, resetNonce } = useExplorerUiFlag()
+  const lightPreset = AR_LIGHTING_PRESETS[lighting]
   const activeLevel = useMemo(
     () => (selectedFloorIndex !== null ? getFloorLevel(selectedFloorIndex) : null),
     [selectedFloorIndex]
@@ -534,6 +565,9 @@ export function Scene() {
         target = new THREE.Vector3(cardShiftX, targetY, 0)
         pos = new THREE.Vector3(cardShiftX, targetY + 15.8, 17.2)
       }
+    } else if (exploded) {
+      target = new THREE.Vector3(0, 7.6, 0)
+      pos = new THREE.Vector3(21.5, 16.0, 26.5)
     } else {
       target = new THREE.Vector3(0, 5.2, 0)
       pos = new THREE.Vector3(16.5, 12.2, 19.8)
@@ -550,7 +584,7 @@ export function Scene() {
       camGoalRef.current = { pos, target }
     }
     invalidate()
-  }, [activeLevel, focusBlock, resetNonce, isDesktop, reducedMotion, camera, invalidate])
+  }, [activeLevel, focusBlock, exploded, resetNonce, isDesktop, reducedMotion, camera, invalidate])
 
   // Smooth camera glide (cancelled immediately when user grabs OrbitControls)
   useFrame((_, rawDelta) => {
@@ -570,19 +604,55 @@ export function Scene() {
     }
   })
 
+  // Keep WebGL clear alpha transparent in Camera AR mode so the live camera feed shows behind the towers
+  useEffect(() => {
+    if (cameraArActive) {
+      scene.background = null
+      scene.fog = null
+      gl.setClearColor(0x000000, 0)
+    } else {
+      gl.setClearColor(0x000000, 1)
+    }
+    invalidate()
+    return () => {
+      gl.setClearColor(0x000000, 1)
+    }
+  }, [gl, scene, cameraArActive, lighting, invalidate])
+
   return (
     <group name="building-explorer-scene">
-      <color attach="background" args={['#060d18']} />
-      <fog attach="fog" args={['#060d18', 46, 115]} />
+      {!cameraArActive && (
+        <>
+          <color attach="background" args={[lightPreset.studioBg]} />
+          <fog attach="fog" args={[lightPreset.studioBg, 46, 115]} />
+        </>
+      )}
 
-      <hemisphereLight args={['#dcebff', '#263244', 1.75]} />
-      <directionalLight position={[18, 28, 16]} intensity={2.25} color="#fff7ea" />
-      <directionalLight position={[-16, 14, -14]} intensity={1.0} color="#9ec5ff" />
+      <hemisphereLight args={[lightPreset.hemi[0], lightPreset.hemi[1], lightPreset.hemi[2] + 0.15]} />
+      <directionalLight
+        position={[lightPreset.key.position[0] * 6, lightPreset.key.position[1] * 6, lightPreset.key.position[2] * 6]}
+        intensity={lightPreset.key.intensity}
+        color={lightPreset.key.color}
+      />
+      <directionalLight
+        position={[lightPreset.rim.position[0] * 5, lightPreset.rim.position[1] * 5, lightPreset.rim.position[2] * 5]}
+        intensity={lightPreset.rim.intensity}
+        color={lightPreset.rim.color}
+      />
+      {lightPreset.ambientAccent.intensity > 0 && (
+        <pointLight
+          position={[0, 7.5, 2.8]}
+          color={lightPreset.ambientAccent.color}
+          intensity={lightPreset.ambientAccent.intensity * 11}
+          distance={48}
+          decay={1.4}
+        />
+      )}
 
-      <StudioPedestal />
+      <StudioPedestal showGrid={!cameraArActive} rimColor={lightPreset.rimColor} />
 
       <Suspense fallback={null}>
-        <SlicedBuildingModel selectedFloor={selectedFloorIndex} />
+        <SlicedBuildingModel selectedFloor={selectedFloorIndex} exploded={exploded} />
       </Suspense>
 
       {activeLevel && (
@@ -623,6 +693,9 @@ export function Overlay() {
     hoveredUnitId,
     openModal,
     setPreselectedFloorIndex,
+    xrSupported,
+    cameraArActive,
+    setCameraArActive,
   } = useAppStore(
     useShallow((s) => ({
       selectedFloorIndex: s.selectedFloorIndex,
@@ -633,10 +706,15 @@ export function Overlay() {
       hoveredUnitId: s.hoveredUnitId,
       openModal: s.openModal,
       setPreselectedFloorIndex: s.setPreselectedFloorIndex,
+      xrSupported: s.xrSupported,
+      cameraArActive: s.cameraArActive,
+      setCameraArActive: s.setCameraArActive,
     }))
   )
-  const { showPlan, focusBlock } = useExplorerUiFlag()
+  const { showPlan, focusBlock, lighting, exploded } = useExplorerUiFlag()
+  const lightPreset = AR_LIGHTING_PRESETS[lighting]
   const canQuickLook = supportsArQuickLook()
+  const LightingIcon = lighting === 'day' ? Sun : lighting === 'sunset' ? Sunset : Moon
 
   // Keyboard shortcuts: Escape exits, ArrowUp/ArrowDown step through floors
   useEffect(() => {
@@ -645,11 +723,13 @@ export function Overlay() {
         closeBuildingExplorer()
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
+        setExplorerExploded(false)
         setSelectedFloorIndex(
           selectedFloorIndex === null ? 22 : selectedFloorIndex < 22 ? selectedFloorIndex + 1 : null
         )
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
+        setExplorerExploded(false)
         setSelectedFloorIndex(
           selectedFloorIndex === null ? 22 : selectedFloorIndex > 1 ? selectedFloorIndex - 1 : 1
         )
@@ -774,16 +854,68 @@ export function Overlay() {
           )}
           <button
             type="button"
+            onClick={cycleExplorerLighting}
+            aria-label={`Đổi ánh sáng (hiện tại: ${lightPreset.label})`}
+            title={`Ánh sáng: ${lightPreset.label}`}
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
+              lighting !== 'day' ? 'text-gold-300' : 'text-slate-100 hover:text-gold-300'
+            }`}
+          >
+            <LightingIcon className="h-3.5 w-3.5 text-gold-400" />
+            <span className="hidden xl:inline">{lightPreset.shortLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!exploded && selectedFloorIndex !== null) setSelectedFloorIndex(null)
+              setExplorerExploded(!exploded)
+            }}
+            aria-pressed={exploded && selectedFloorIndex === null}
+            title="Tách tầng 3D"
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
+              exploded && selectedFloorIndex === null ? 'text-teal-200 ring-1 ring-teal-400/50' : 'text-slate-100 hover:text-gold-300'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5 text-teal-300" />
+            <span className="hidden xl:inline">Tách tầng</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCameraArActive(!cameraArActive)}
+            aria-pressed={cameraArActive}
+            aria-label={cameraArActive ? 'Tắt nền Camera AR' : 'Bật nền Camera AR'}
+            title="Đặt mô hình 3D lên nền camera thực tế (hỗ trợ cắt tầng trên iPhone/Android)"
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
+              cameraArActive ? 'bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/60' : 'text-slate-100 hover:text-teal-200'
+            }`}
+          >
+            {cameraArActive ? <CameraOff className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5 text-teal-300" />}
+            <span className="hidden sm:inline">Camera AR</span>
+          </button>
+          <button
+            type="button"
             onClick={openFullFloorPlan}
             className="glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-slate-100 transition hover:text-gold-300 active:scale-95"
           >
             <Grid2x2 className="h-3.5 w-3.5 text-gold-400" />
             <span>Mặt bằng 2D</span>
           </button>
-          {canQuickLook && (
+          {xrSupported.ar ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCameraArActive(false)
+                window.dispatchEvent(new CustomEvent('fenica:enter-xr', { detail: 'ar' }))
+              }}
+              className="glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-teal-200 transition hover:bg-teal-500/20 active:scale-95"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Sa bàn AR</span>
+            </button>
+          ) : canQuickLook ? (
             <a
               rel="ar"
-              href="/models/project.usdz#allowsContentScaling=1"
+              href={getArQuickLookUrl()}
               className="glass-pill relative flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-teal-200 transition hover:bg-teal-500/20 active:scale-95"
             >
               <img
@@ -796,7 +928,7 @@ export function Overlay() {
               <Building2 className="h-3.5 w-3.5" />
               <span>Xem AR</span>
             </a>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={triggerExplorerCamReset}
@@ -819,6 +951,7 @@ export function Overlay() {
             type="button"
             onClick={() => {
               setExplorerFocusBlock('both')
+              setExplorerExploded(false)
               setSelectedFloorIndex(null)
             }}
             aria-pressed={selectedFloorIndex === null}
@@ -839,7 +972,10 @@ export function Overlay() {
                 <button
                   key={f.index}
                   type="button"
-                  onClick={() => setSelectedFloorIndex(f.index)}
+                  onClick={() => {
+                    setExplorerExploded(false)
+                    setSelectedFloorIndex(f.index)
+                  }}
                   aria-pressed={active}
                   title={f.title}
                   className={`flex h-7 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[11px] font-bold transition active:scale-95 ${

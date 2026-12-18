@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { RoundedBox, Text, useGLTF } from '@react-three/drei'
+import { Billboard, RoundedBox, Text, useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { useAppStore, useShallow, type AppMode, type XrPanelId } from '@vr/state'
@@ -17,13 +17,31 @@ import {
 import {
   APARTMENT_1PN_ROOMS,
   APARTMENT_2PN_ROOMS,
+  BUILDING_FLOORS,
   VIRTUAL_ROOMS,
   ROOM_BY_ID,
   galleryManifest,
+  getFloorGroup,
+  getFloorLevel,
   realityScenesRaw,
+  type FloorLevel,
 } from '@vr/data-fenica'
 import type { CubemapRoom, RealityScene } from '@vr/contracts'
 import { configureBuildingGltf } from './ProjectModelScene'
+import {
+  AR_LIGHTING_ORDER,
+  AR_LIGHTING_PRESETS,
+  AR_POI_PINS,
+  BLOCK_A_RAW,
+  BLOCK_B_RAW,
+  PLAN_CENTER_RAW_X,
+  PLAN_CENTER_RAW_Z,
+  PLAN_RAW_D,
+  PLAN_RAW_W,
+  getFloorRank,
+  type ArLightingMode,
+  type ArPoiPin,
+} from './arBuildingShared'
 
 const realityScenes = realityScenesRaw as unknown as RealityScene[]
 
@@ -801,7 +819,7 @@ function SpatialFloatingPanel() {
             ['Tên dự án', 'FENICA — Căn hộ TOD Metro số 1'],
             ['Vị trí', 'Đường Trần Quang Diệu, P. Tân Đông Hiệp, TP. Hồ Chí Minh'],
             ['Quy mô đất', '5.537 m² • 2 tháp cao 22 tầng • 579 căn hộ'],
-            ['Loại hình', 'Căn hộ 1PN+ (43–50 m²) & 2PN (60–66 m²)'],
+            ['Loại hình', 'Căn hộ 1PN+ (43–50 m²), 2PN (60–66 m²) & 3PN (98,9 m²)'],
             ['Kết nối TOD', 'Ga An Phú (S11): 4 phút • Ga S12: 5 phút • KDL Hố Lang: 2 phút'],
             ['Tiện ích', 'Hồ bơi Resort, BBQ, Kid Zone, Thư viện, Nhà trẻ, Phố Shophouse'],
           ].map(([k, v], i) => (
@@ -888,15 +906,131 @@ function SpatialFloatingPanel() {
   )
 }
 
-/** AR Tabletop Scale Model of the Fenica twin towers */
+function ArCutPlanTexture({ imageUrl, y, opacity }: { imageUrl: string; y: number; opacity: number }) {
+  const texture = useTexture(imageUrl)
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace
+    texture.anisotropy = 4
+    texture.needsUpdate = true
+  }, [texture])
+  return (
+    <mesh position={[PLAN_CENTER_RAW_X, y, PLAN_CENTER_RAW_Z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={18} raycast={NO_RAYCAST}>
+      <planeGeometry args={[PLAN_RAW_W, PLAN_RAW_D]} />
+      <meshBasicMaterial map={texture} transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+    </mesh>
+  )
+}
+
+function ArCutRectFrame({ x, y, z, w, d }: { x: number; y: number; z: number; w: number; d: number }) {
+  const t = 14
+  return (
+    <group position={[x, y, z]}>
+      <mesh position={[0, 0, -d * 0.5]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[w + t, t]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, d * 0.5]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[w + t, t]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
+      </mesh>
+      <mesh position={[-w * 0.5, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[t, d]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
+      </mesh>
+      <mesh position={[w * 0.5, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[t, d]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
+function ArCutSlabOverlay({ level, showPlan }: { level: FloorLevel; showPlan: boolean }) {
+  const cutY = level.yMax + 4
+  const showTex = showPlan && Boolean(level.overlayImage)
+  if (level.kind !== 'residential') return null
+  return (
+    <group name="ar-cut-slab">
+      {level.blockAHasUnits && (
+        <ArCutRectFrame x={BLOCK_A_RAW.x} y={cutY + 1} z={BLOCK_A_RAW.z} w={BLOCK_A_RAW.w + 18} d={BLOCK_A_RAW.d + 18} />
+      )}
+      <ArCutRectFrame x={BLOCK_B_RAW.x} y={cutY + 1} z={BLOCK_B_RAW.z} w={BLOCK_B_RAW.w + 18} d={BLOCK_B_RAW.d + 18} />
+      {showTex && (
+        <Suspense fallback={null}>
+          <ArCutPlanTexture imageUrl={level.overlayImage!} y={cutY} opacity={0.92} />
+        </Suspense>
+      )}
+    </group>
+  )
+}
+
+function ArPoiBadge({
+  poi,
+  position,
+  active,
+  onSelect,
+}: {
+  poi: ArPoiPin
+  position: [number, number, number]
+  active: boolean
+  onSelect: (poi: ArPoiPin) => void
+}) {
+  const { hovered, handlers } = useXrInteract({
+    onActivate: () => onSelect(poi),
+    soundPitch: active ? 680 : 880,
+  })
+  const badgeW = Math.max(0.115, poi.label.length * 0.011 + 0.036)
+  return (
+    <group position={position}>
+      {/* Stem pin dropping gently onto the roof/courtyard */}
+      <mesh position={[0, -0.024, 0]} raycast={NO_RAYCAST}>
+        <cylinderGeometry args={[0.0018, 0.0018, 0.048, 8]} />
+        <meshBasicMaterial color={active || hovered ? GOLD_BRIGHT : poi.accent} transparent opacity={0.88} />
+      </mesh>
+      <mesh position={[0, -0.048, 0]} raycast={NO_RAYCAST}>
+        <sphereGeometry args={[0.0055, 10, 10]} />
+        <meshBasicMaterial color={poi.accent} toneMapped={false} />
+      </mesh>
+      <Billboard position={[0, 0.006, 0]}>
+        <group scale={active ? 1.12 : hovered ? 1.07 : 1}>
+          <RoundedBox args={[badgeW + 0.01, 0.036, 0.003]} radius={0.014} smoothness={3} position={[0, 0, -0.002]} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={active || hovered ? GOLD_BRIGHT : poi.accent} transparent opacity={active ? 1 : 0.78} />
+          </RoundedBox>
+          <RoundedBox args={[badgeW, 0.03, 0.005]} radius={0.012} smoothness={3} {...handlers}>
+            <meshBasicMaterial color={active ? '#16283d' : hovered ? '#102033' : '#060e18'} transparent opacity={0.94} />
+          </RoundedBox>
+          <Text position={[0, 0, 0.006]} fontSize={0.0145} color={active ? GOLD_BRIGHT : '#f8fafc'} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            {poi.label}
+          </Text>
+        </group>
+      </Billboard>
+    </group>
+  )
+}
+
+/** AR Tabletop Scale Model of the Fenica twin towers (supports 22-floor slicing, exploded stack, POI pins & drag-to-rotate) */
 function ArTabletopModelInner({
   spin,
   scaleMult,
   targetYaw,
+  selectedFloor,
+  exploded,
+  showPlan,
+  showPois,
+  activePoiId,
+  onSelectPoi,
+  onDragYaw,
 }: {
   spin: boolean
   scaleMult: number
   targetYaw: number
+  selectedFloor: number | null
+  exploded: boolean
+  showPlan: boolean
+  showPois: boolean
+  activePoiId: string | null
+  onSelectPoi: (poi: ArPoiPin) => void
+  onDragYaw: (deltaRad: number) => void
 }) {
   const gl = useThree((s) => s.gl)
   const reducedMotion = useAppStore((s) => s.reducedMotion)
@@ -906,17 +1040,36 @@ function ArTabletopModelInner({
   const groupRef = useRef<THREE.Group>(null)
   const spinYawRef = useRef(0)
   const smoothManualRef = useRef(targetYaw)
+  const nodesRef = useRef<{ obj: THREE.Object3D; rank: number; baseY: number }[]>([])
+  const dragRef = useRef<{ active: boolean; lastX: number; moved: boolean }>({ active: false, lastX: 0, moved: false })
+
+  const activeLevel = useMemo(
+    () => (selectedFloor !== null ? getFloorLevel(selectedFloor) : null),
+    [selectedFloor]
+  )
 
   const { centeredScale, centerOffset } = useMemo(() => {
     configureBuildingGltf(gltf.scene, gl)
-    gltf.scene.traverse((obj) => {
-      if (obj.name.startsWith('Floor_') || obj.name === 'Roof') {
-        obj.visible = true
-        if (typeof obj.userData.__baseY === 'number') {
-          obj.position.y = obj.userData.__baseY
+    const list: { obj: THREE.Object3D; rank: number; baseY: number }[] = []
+    for (const child of gltf.scene.children) {
+      const rank = getFloorRank(child.name)
+      if (rank !== null) {
+        if (typeof child.userData.__baseY !== 'number') {
+          child.userData.__baseY = child.position.y
         }
+        child.traverse((sub) => {
+          if (sub !== child) {
+            sub.visible = true
+            if (typeof sub.userData.__baseY === 'number') sub.position.y = sub.userData.__baseY
+          }
+          if ((sub as THREE.Mesh).isMesh) sub.frustumCulled = false
+        })
+        child.visible = true
+        child.position.y = child.userData.__baseY as number
+        list.push({ obj: child, rank, baseY: child.userData.__baseY as number })
       }
-    })
+    }
+    nodesRef.current = list
     const box = new THREE.Box3().setFromObject(gltf.scene)
     const size = new THREE.Vector3()
     const center = new THREE.Vector3()
@@ -930,9 +1083,29 @@ function ArTabletopModelInner({
     }
   }, [gltf.scene, gl])
 
+  // Restore all floor nodes to resting positions when leaving AR
+  useEffect(() => {
+    return () => {
+      for (const { obj, baseY } of nodesRef.current) {
+        obj.visible = true
+        obj.position.y = baseY
+      }
+    }
+  }, [])
+
+  // Instant update when Reduce Motion is enabled
+  useEffect(() => {
+    if (!reducedMotion) return
+    for (const { obj, rank, baseY } of nodesRef.current) {
+      const keep = selectedFloor === null ? true : rank <= selectedFloor - 1
+      obj.visible = keep
+      obj.position.y = baseY + (selectedFloor === null && exploded ? rank * 14 : 0)
+    }
+  }, [selectedFloor, exploded, reducedMotion])
+
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
-    if (spin) {
+    if (spin && !dragRef.current.active) {
       spinYawRef.current += dt * 0.35
     }
     if (reducedMotion) {
@@ -943,13 +1116,76 @@ function ArTabletopModelInner({
     if (groupRef.current) {
       groupRef.current.rotation.y = spinYawRef.current + smoothManualRef.current
     }
+    if (!reducedMotion && nodesRef.current.length > 0) {
+      const alpha = 1 - Math.exp(-18 * dt)
+      for (const { obj, rank, baseY } of nodesRef.current) {
+        const keep = selectedFloor === null ? true : rank <= selectedFloor - 1
+        const explodeOffset = selectedFloor === null && exploded ? rank * 14 : 0
+        const targetY = baseY + (keep ? explodeOffset : 48)
+        if (keep && !obj.visible) {
+          obj.visible = true
+          obj.position.y = baseY + 24
+        }
+        if (obj.visible) {
+          const nextY = THREE.MathUtils.lerp(obj.position.y, targetY, alpha)
+          obj.position.y = Math.abs(nextY - targetY) < 0.25 ? targetY : nextY
+          if (!keep && obj.position.y > baseY + 34) {
+            obj.visible = false
+            obj.position.y = baseY + 48
+          }
+        }
+      }
+    }
   })
 
   return (
     <group ref={groupRef} scale={scaleMult}>
+      {/* Lightweight invisible turntable drag ring (below POI pins so pins remain clickable) */}
+      <mesh
+        position={[0, 0.015, 0]}
+        onPointerDown={(e) => {
+          dragRef.current = { active: true, lastX: e.point.x, moved: false }
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.active) return
+          const dx = e.point.x - dragRef.current.lastX
+          if (!dragRef.current.moved && Math.abs(dx) < 0.008) return
+          dragRef.current.moved = true
+          dragRef.current.lastX = e.point.x
+          onDragYaw(dx * 4.4)
+        }}
+        onPointerUp={() => {
+          dragRef.current.active = false
+        }}
+        onPointerLeave={() => {
+          dragRef.current.active = false
+        }}
+      >
+        <cylinderGeometry args={[0.42, 0.44, 0.08, 16]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
       <group scale={centeredScale} position={centerOffset}>
         <primitive object={gltf.scene} />
+        {activeLevel && <ArCutSlabOverlay level={activeLevel} showPlan={showPlan} />}
       </group>
+      {/* Floating interactive POI pins (visible when viewing full/exploded tower) */}
+      {showPois &&
+        selectedFloor === null &&
+        AR_POI_PINS.map((poi) => {
+          const extraRawY = exploded ? ((poi.floorIndex ?? 22) - 1) * 14 : 0
+          const px = poi.rawPos[0] * centeredScale + centerOffset.x
+          const py = (poi.rawPos[1] + extraRawY) * centeredScale + centerOffset.y + 0.048
+          const pz = poi.rawPos[2] * centeredScale + centerOffset.z
+          return (
+            <ArPoiBadge
+              key={poi.id}
+              poi={poi}
+              position={[px, py, pz]}
+              active={activePoiId === poi.id}
+              onSelect={onSelectPoi}
+            />
+          )
+        })}
     </group>
   )
 }
@@ -976,15 +1212,50 @@ function useContactShadowTexture() {
   return tex
 }
 
+const AR_QUICK_FLOORS: { label: string; value: number | null }[] = [
+  { label: 'Toàn bộ', value: null },
+  { label: 'T22', value: 22 },
+  { label: 'T15', value: 15 },
+  { label: 'T10', value: 10 },
+  { label: 'T3', value: 3 },
+  { label: 'T2', value: 2 },
+]
+
 function ArTabletopShowcase() {
-  const { reducedMotion, highContrast, announce } = useAppStore(
-    useShallow((s) => ({ reducedMotion: s.reducedMotion, highContrast: s.highContrast, announce: s.announce }))
-  )
+  const { reducedMotion, highContrast, announce, selectedFloorIndex, setSelectedFloorIndex, xrPanel, setXrPanel } =
+    useAppStore(
+      useShallow((s) => ({
+        reducedMotion: s.reducedMotion,
+        highContrast: s.highContrast,
+        announce: s.announce,
+        selectedFloorIndex: s.selectedFloorIndex,
+        setSelectedFloorIndex: s.setSelectedFloorIndex,
+        xrPanel: s.xrPanel,
+        setXrPanel: s.setXrPanel,
+      }))
+    )
   const [spin, setSpin] = useState(() => !reducedMotion)
   const [scaleMult, setScaleMult] = useState(1)
   const [manualYaw, setManualYaw] = useState(0)
   const [showCoaching, setShowCoaching] = useState(true)
+  const [exploded, setExploded] = useState(false)
+  const [showPlan, setShowPlan] = useState(true)
+  const [showPois, setShowPois] = useState(true)
+  const [lighting, setLighting] = useState<ArLightingMode>('day')
+  const [activePoi, setActivePoi] = useState<ArPoiPin | null>(null)
+  const [heightOffset, setHeightOffset] = useState(0)
+  const stageRef = useRef<THREE.Group>(null)
   const shadowTex = useContactShadowTexture()
+
+  const lightPreset = AR_LIGHTING_PRESETS[lighting]
+  const activeLevel = useMemo(
+    () => (selectedFloorIndex !== null ? getFloorLevel(selectedFloorIndex) : null),
+    [selectedFloorIndex]
+  )
+  const activeGroup = useMemo(
+    () => (activeLevel?.groupId ? getFloorGroup(activeLevel.groupId) : null),
+    [activeLevel?.groupId]
+  )
 
   // Pause automatic spin if the user turns on Reduce Motion mid-session
   useEffect(() => {
@@ -998,6 +1269,14 @@ function ArTabletopShowcase() {
     return () => window.clearTimeout(timer)
   }, [showCoaching])
 
+  useFrame((_, rawDelta) => {
+    if (!stageRef.current) return
+    const dt = Math.min(rawDelta, 0.05)
+    stageRef.current.position.y = reducedMotion
+      ? heightOffset
+      : THREE.MathUtils.lerp(stageRef.current.position.y, heightOffset, 1 - Math.exp(-8 * dt))
+  })
+
   const stepRotate = (deltaDeg: number) => {
     setShowCoaching(false)
     setSpin(false)
@@ -1005,47 +1284,338 @@ function ArTabletopShowcase() {
     announce(`Đã xoay sa bàn ${deltaDeg > 0 ? 'phải' : 'trái'} ${Math.abs(deltaDeg)} độ`)
   }
 
+  const handleDragYaw = useCallback((deltaRad: number) => {
+    setShowCoaching(false)
+    setSpin(false)
+    setManualYaw((y) => y + deltaRad)
+  }, [])
+
+  const selectFloor = (next: number | null) => {
+    setShowCoaching(false)
+    setExploded(false)
+    setActivePoi(null)
+    setSelectedFloorIndex(next)
+    if (next === null) {
+      announce('Đang hiển thị toàn bộ 22 tầng')
+    } else {
+      const lvl = getFloorLevel(next)
+      announce(`Đã cắt mô hình đến ${lvl?.title ?? `Tầng ${next}`}`)
+    }
+  }
+
+  const stepFloor = (delta: 1 | -1) => {
+    if (selectedFloorIndex === null) {
+      selectFloor(delta > 0 ? 1 : BUILDING_FLOORS.length)
+      return
+    }
+    const next = selectedFloorIndex + delta
+    if (next > BUILDING_FLOORS.length || next < 1) {
+      selectFloor(null)
+    } else {
+      selectFloor(next)
+    }
+  }
+
+  const cycleLighting = () => {
+    setShowCoaching(false)
+    setLighting((prev) => {
+      const idx = (AR_LIGHTING_ORDER.indexOf(prev) + 1) % AR_LIGHTING_ORDER.length
+      const next = AR_LIGHTING_ORDER[idx]
+      announce(`Đã chuyển ánh sáng sa bàn sang ${AR_LIGHTING_PRESETS[next].label}`)
+      return next
+    })
+  }
+
+  const handleSelectPoi = useCallback(
+    (poi: ArPoiPin) => {
+      setShowCoaching(false)
+      setActivePoi((prev) => (prev?.id === poi.id ? null : poi))
+      announce(`${poi.label} — ${poi.subtitle}`)
+    },
+    [announce]
+  )
+
+  const floorStatusText = activeLevel
+    ? activeLevel.kind === 'utilities'
+      ? `${activeLevel.title} • Tiện ích`
+      : `${activeLevel.title} • ${activeGroup?.units.length ?? 0} căn`
+    : exploded
+      ? 'Chế độ tách tầng 3D'
+      : 'Toàn bộ 22 tầng'
+
+  const showWings = xrPanel === null
+
   return (
     <group position={[0, -0.26, -1.25]}>
-      <hemisphereLight args={['#c8e4ff', '#cbb494', 1.4]} />
-      <directionalLight position={[3, 5, 3]} intensity={2.2} color="#fff6e8" />
-      <directionalLight position={[-3, 2, -2]} intensity={0.7} color="#b5d6ff" />
-      {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
-      <mesh position={[0, -0.032, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
-      </mesh>
-      {/* Holographic gold-rimmed turntable plinth */}
-      <mesh position={[0, -0.015, 0]} raycast={NO_RAYCAST}>
-        <cylinderGeometry args={[0.4 * scaleMult, 0.43 * scaleMult, 0.03, 48]} />
-        <meshBasicMaterial color={highContrast ? '#040a12' : '#09121d'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
-      </mesh>
-      <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-        <ringGeometry args={[0.38 * scaleMult, 0.405 * scaleMult, 48]} />
-        <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.85} />
-      </mesh>
-      <Suspense
-        fallback={
-          <group position={[0, 0.16, 0]}>
-            <RoundedBox args={[0.52, 0.08, 0.01]} radius={0.035} smoothness={4} raycast={NO_RAYCAST}>
-              <meshBasicMaterial color="#071220" transparent opacity={0.94} />
-            </RoundedBox>
-            <Text position={[0, 0, 0.01]} fontSize={0.026} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
-              Đang tải sa bàn 3D...
-            </Text>
+      <hemisphereLight args={lightPreset.hemi} />
+      <directionalLight position={lightPreset.key.position} intensity={lightPreset.key.intensity} color={lightPreset.key.color} />
+      <directionalLight position={lightPreset.rim.position} intensity={lightPreset.rim.intensity} color={lightPreset.rim.color} />
+      {lightPreset.ambientAccent.intensity > 0 && (
+        <pointLight
+          position={[0, 0.14 + heightOffset, 0]}
+          color={lightPreset.ambientAccent.color}
+          intensity={lightPreset.ambientAccent.intensity * scaleMult}
+          distance={1.6}
+          decay={2}
+        />
+      )}
+
+      {/* Movable tabletop stage (responds to height nudge while keeping ornament row 1 locked for TC-34) */}
+      <group ref={stageRef}>
+        {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
+        <mesh position={[0, -0.032, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+          <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
+          <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
+        </mesh>
+        {/* Holographic gold-rimmed turntable plinth */}
+        <mesh position={[0, -0.015, 0]} raycast={NO_RAYCAST}>
+          <cylinderGeometry args={[0.4 * scaleMult, 0.43 * scaleMult, 0.03, 48]} />
+          <meshBasicMaterial
+            color={highContrast ? '#040a12' : lightPreset.plinthColor}
+            transparent={!highContrast}
+            opacity={highContrast ? 1 : 0.92}
+          />
+        </mesh>
+        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+          <ringGeometry args={[0.38 * scaleMult, 0.405 * scaleMult, 48]} />
+          <meshBasicMaterial
+            color={highContrast ? GOLD_BRIGHT : lightPreset.rimColor}
+            transparent={!highContrast}
+            opacity={highContrast ? 1 : 0.88}
+          />
+        </mesh>
+        <Suspense
+          fallback={
+            <group position={[0, 0.16, 0]}>
+              <RoundedBox args={[0.52, 0.08, 0.01]} radius={0.035} smoothness={4} raycast={NO_RAYCAST}>
+                <meshBasicMaterial color="#071220" transparent opacity={0.94} />
+              </RoundedBox>
+              <Text position={[0, 0, 0.01]} fontSize={0.026} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+                Đang tải sa bàn 3D...
+              </Text>
+            </group>
+          }
+        >
+          <ArTabletopModelInner
+            spin={spin}
+            scaleMult={scaleMult}
+            targetYaw={manualYaw}
+            selectedFloor={selectedFloorIndex}
+            exploded={exploded}
+            showPlan={showPlan}
+            showPois={showPois}
+            activePoiId={activePoi?.id ?? null}
+            onSelectPoi={handleSelectPoi}
+            onDragYaw={handleDragYaw}
+          />
+        </Suspense>
+      </group>
+
+      {/* Floating POI detail callout card above the tabletop */}
+      {showWings && activePoi && (
+        <group position={[0, 0.56 + heightOffset, -0.02]}>
+          <RoundedBox args={[0.68, 0.19, 0.008]} radius={0.028} smoothness={4} position={[0, 0, -0.006]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <meshBasicMaterial color="#060e18" transparent opacity={0.95} />
+          </RoundedBox>
+          <RoundedBox args={[0.692, 0.202, 0.004]} radius={0.03} smoothness={4} position={[0, 0, -0.01]} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={activePoi.accent} transparent opacity={0.55} />
+          </RoundedBox>
+          <Text position={[-0.3, 0.056, 0.008]} fontSize={0.024} color={GOLD_BRIGHT} anchorX="left" anchorY="middle" raycast={NO_RAYCAST}>
+            {activePoi.label}
+          </Text>
+          <Text position={[-0.3, 0.026, 0.008]} fontSize={0.0155} color={activePoi.accent} anchorX="left" anchorY="middle" raycast={NO_RAYCAST}>
+            {activePoi.subtitle}
+          </Text>
+          <Text position={[-0.3, -0.014, 0.008]} fontSize={0.0145} color="#e2e8f0" anchorX="left" anchorY="middle" maxWidth={0.56} raycast={NO_RAYCAST}>
+            {activePoi.detail}
+          </Text>
+          <SpatialPill position={[0.295, 0.058, 0]} width={0.052} height={0.044} fontSize={0.018} label="✕" onClick={() => setActivePoi(null)} />
+          <group position={[0, -0.06, 0]}>
+            {activePoi.floorIndex !== undefined && (
+              <SpatialPill
+                position={[-0.14, 0, 0]}
+                width={0.25}
+                height={0.044}
+                fontSize={0.015}
+                tone="cyan"
+                label={`Cắt tới Tầng ${activePoi.floorIndex}`}
+                onClick={() => selectFloor(activePoi.floorIndex!)}
+              />
+            )}
+            {activePoi.panelId && (
+              <SpatialPill
+                position={[activePoi.floorIndex !== undefined ? 0.14 : 0, 0, 0]}
+                width={0.25}
+                height={0.044}
+                fontSize={0.015}
+                label={activePoi.panelId === 'floorplan' ? 'Xem mặt bằng' : activePoi.panelId === 'gallery' ? 'Xem thư viện' : 'Xem tổng quan'}
+                onClick={() => {
+                  const target = activePoi.panelId!
+                  setActivePoi(null)
+                  setXrPanel(target)
+                }}
+              />
+            )}
           </group>
-        }
-      >
-        <ArTabletopModelInner spin={spin} scaleMult={scaleMult} targetYaw={manualYaw} />
-      </Suspense>
+        </group>
+      )}
+
+      {/* Left visionOS side wing: 22-floor slicing & cut-slab plan overlay (outside all TC-34 sightlines) */}
+      {showWings && (
+        <group name="ar-wing-floors" position={[-0.62, 0.08, 0.14]} rotation={[0, 0.42, 0]}>
+          <RoundedBox args={[0.31, 0.41, 0.008]} radius={0.03} smoothness={4} position={[0, 0, -0.008]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <meshBasicMaterial color={highContrast ? '#040a12' : '#060e18'} transparent={!highContrast} opacity={highContrast ? 1 : 0.9} />
+          </RoundedBox>
+          <RoundedBox args={[0.322, 0.422, 0.004]} radius={0.032} smoothness={4} position={[0, 0, -0.012]} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.34} />
+          </RoundedBox>
+          <Text position={[0, 0.165, 0.008]} fontSize={0.0165} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            CẮT TẦNG 3D
+          </Text>
+          <Text position={[0, 0.138, 0.008]} fontSize={0.0135} color="#cbd5e1" anchorX="center" anchorY="middle" maxWidth={0.27} raycast={NO_RAYCAST}>
+            {floorStatusText}
+          </Text>
+          <SpatialPill position={[-0.072, 0.088, 0]} width={0.128} height={0.048} fontSize={0.0155} label="▲ Tầng +" onClick={() => stepFloor(1)} />
+          <SpatialPill position={[0.072, 0.088, 0]} width={0.128} height={0.048} fontSize={0.0155} label="▼ Tầng −" onClick={() => stepFloor(-1)} />
+          {AR_QUICK_FLOORS.map((item, idx) => {
+            const col = idx % 2
+            const row = Math.floor(idx / 2)
+            return (
+              <SpatialPill
+                key={item.label}
+                position={[col === 0 ? -0.072 : 0.072, 0.022 - row * 0.056, 0]}
+                width={0.128}
+                height={0.044}
+                fontSize={0.015}
+                label={item.label}
+                active={selectedFloorIndex === item.value && !(item.value === null && exploded)}
+                onClick={() => selectFloor(item.value)}
+              />
+            )
+          })}
+          <SpatialPill
+            position={[0, -0.152, 0]}
+            width={0.272}
+            height={0.046}
+            fontSize={0.0145}
+            tone="cyan"
+            active={showPlan && activeLevel?.kind === 'residential'}
+            label={showPlan ? 'Lớp MB 2D: Bật' : 'Lớp MB 2D: Tắt'}
+            onClick={() => {
+              setShowCoaching(false)
+              setShowPlan((v) => {
+                const next = !v
+                announce(next ? 'Đã bật lớp mặt bằng 2D trên sàn cắt' : 'Đã tắt lớp mặt bằng 2D trên sàn cắt')
+                return next
+              })
+            }}
+          />
+        </group>
+      )}
+
+      {/* Right visionOS side wing: lighting, exploded stack, POI pins & desk height (outside all TC-34 sightlines) */}
+      {showWings && (
+        <group name="ar-wing-tools" position={[0.62, 0.08, 0.14]} rotation={[0, -0.42, 0]}>
+          <RoundedBox args={[0.31, 0.41, 0.008]} radius={0.03} smoothness={4} position={[0, 0, -0.008]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <meshBasicMaterial color={highContrast ? '#040a12' : '#060e18'} transparent={!highContrast} opacity={highContrast ? 1 : 0.9} />
+          </RoundedBox>
+          <RoundedBox args={[0.322, 0.422, 0.004]} radius={0.032} smoothness={4} position={[0, 0, -0.012]} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.34} />
+          </RoundedBox>
+          <Text position={[0, 0.165, 0.008]} fontSize={0.0165} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            TƯƠNG TÁC AR
+          </Text>
+          <Text position={[0, 0.138, 0.008]} fontSize={0.0135} color="#cbd5e1" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            Kéo mô hình để xoay
+          </Text>
+          <SpatialPill
+            position={[0, 0.084, 0]}
+            width={0.272}
+            height={0.05}
+            fontSize={0.0155}
+            active={lighting !== 'day'}
+            label={`Ánh sáng: ${lightPreset.shortLabel}`}
+            onClick={cycleLighting}
+          />
+          <SpatialPill
+            position={[0, 0.02, 0]}
+            width={0.272}
+            height={0.05}
+            fontSize={0.0155}
+            tone="cyan"
+            active={exploded && selectedFloorIndex === null}
+            label={exploded ? 'Tách tầng: Bật' : 'Tách tầng 3D'}
+            onClick={() => {
+              setShowCoaching(false)
+              setSelectedFloorIndex(null)
+              setExploded((v) => {
+                const next = !v
+                announce(next ? 'Đã bật chế độ tách tầng 3D' : 'Đã thu gọn mô hình')
+                return next
+              })
+            }}
+          />
+          <SpatialPill
+            position={[0, -0.044, 0]}
+            width={0.272}
+            height={0.05}
+            fontSize={0.0155}
+            active={showPois}
+            label={showPois ? 'Ghim tiện ích: Bật' : 'Ghim tiện ích: Tắt'}
+            onClick={() => {
+              setShowCoaching(false)
+              setShowPois((v) => {
+                const next = !v
+                if (!next) setActivePoi(null)
+                announce(next ? 'Đã hiện ghim tiện ích trên sa bàn' : 'Đã ẩn ghim tiện ích trên sa bàn')
+                return next
+              })
+            }}
+          />
+          <SpatialPill
+            position={[-0.072, -0.114, 0]}
+            width={0.128}
+            height={0.048}
+            fontSize={0.015}
+            label="▲ Nâng"
+            onClick={() => {
+              setShowCoaching(false)
+              setHeightOffset((h) => {
+                const next = Math.min(0.24, Math.round((h + 0.06) * 100) / 100)
+                announce(`Đã nâng sa bàn thêm`)
+                return next
+              })
+            }}
+          />
+          <SpatialPill
+            position={[0.072, -0.114, 0]}
+            width={0.128}
+            height={0.048}
+            fontSize={0.015}
+            label="▼ Hạ"
+            onClick={() => {
+              setShowCoaching(false)
+              setHeightOffset((h) => {
+                const next = Math.max(-0.18, Math.round((h - 0.06) * 100) / 100)
+                announce(`Đã hạ thấp sa bàn`)
+                return next
+              })
+            }}
+          />
+          <Text position={[0, -0.165, 0.008]} fontSize={0.0125} color="#94a3b8" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            Cao độ: {heightOffset >= 0 ? `+${Math.round(heightOffset * 100)}` : Math.round(heightOffset * 100)} cm
+          </Text>
+        </group>
+      )}
+
       {/* Brief AR coaching pill above the tabletop ornament */}
       {showCoaching && (
         <group position={[0, -0.055, 0.42]} rotation={[-0.35, 0, 0]}>
-          <RoundedBox args={[0.88, 0.048, 0.006]} radius={0.022} smoothness={4} raycast={NO_RAYCAST}>
+          <RoundedBox args={[0.96, 0.048, 0.006]} radius={0.022} smoothness={4} raycast={NO_RAYCAST}>
             <meshBasicMaterial color={highContrast ? '#040a12' : '#071220'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
           </RoundedBox>
-          <Text position={[0, 0, 0.008]} fontSize={0.02} color={highContrast ? '#ffffff' : GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
-            Chọn nút bên dưới để xoay góc nhìn hoặc phóng to sa bàn
+          <Text position={[0, 0, 0.008]} fontSize={0.0185} color={highContrast ? '#ffffff' : GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            Kéo mô hình để xoay • Chọn 2 bảng bên để cắt tầng, tách tầng &amp; đổi ánh sáng
           </Text>
         </group>
       )}
@@ -1107,6 +1677,12 @@ function ArTabletopShowcase() {
             setScaleMult(1)
             setManualYaw(0)
             setSpin(!reducedMotion)
+            setExploded(false)
+            setLighting('day')
+            setHeightOffset(0)
+            setActivePoi(null)
+            setShowPois(true)
+            setSelectedFloorIndex(null)
             announce('Đã đặt lại vị trí và tỉ lệ sa bàn')
           }}
         />

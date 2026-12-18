@@ -86,3 +86,12 @@ export function isIosNonSafari(): boolean {
   if (!isIos) return false
   return !supportsArQuickLook() || /CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Line\/|Zalo|Instagram/i.test(ua)
 }
+
+/** Builds an Apple AR Quick Look URL with pinch-scaling and canonical share-sheet URL enabled. */
+export function getArQuickLookUrl(modelPath = '/models/project.usdz'): string {
+  const params = new URLSearchParams({ allowsContentScaling: '1' })
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+    params.set('canonicalWebPageURL', window.location.href)
+  }
+  return `${modelPath}#${params.toString()}`
+}
