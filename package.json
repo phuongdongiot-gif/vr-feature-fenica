@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "turbo run dev --concurrency=10",
     "build": "turbo run build",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "preview": "turbo run preview --concurrency=10",
     "typecheck": "turbo run typecheck",
     "test:e2e": "playwright test",

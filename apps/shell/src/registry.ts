@@ -48,8 +48,12 @@ export async function initProjectRegistry(slug = 'fenica', signal?: AbortSignal)
   document.title = manifest.title
 
   if (!registered) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
     registerRemotes(
-      Object.entries(manifest.remotes).map(([name, entry]) => ({ name, entry })),
+      Object.entries(manifest.remotes).map(([name, entry]) => ({
+        name,
+        entry: origin && entry.startsWith('/') ? new URL(entry, origin).href : entry,
+      })),
       { force: true }
     )
     registered = true
