@@ -1,0 +1,426 @@
+[
+  {
+    "id": "floor-1",
+    "name": "Tầng 3 - 7",
+    "image": "/images/plans/mau-mat-bang-tang-03.webp",
+    "units": [
+      {
+        "code": "A-01",
+        "type": "1 PN+",
+        "builtUpArea": 49.46,
+        "carpetArea": 45.48,
+        "direction": "East",
+        "view": "River View",
+        "status": "available",
+        "price": "$250,000",
+        "polygon": "M 10 10 L 40 10 L 40 40 L 10 40 Z",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-02",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "South",
+        "view": "City View",
+        "status": "sold",
+        "price": "$350,000",
+        "polygon": "M 50 10 L 80 10 L 80 40 L 50 40 Z",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-03",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "booking",
+        "price": "$180,000",
+        "polygon": "M 10 50 L 40 50 L 40 80 L 10 80 Z",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-04",
+        "type": "2 PN",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "North",
+        "view": "City View",
+        "status": "available",
+        "price": "$180,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-05",
+        "type": "2 PN",
+        "builtUpArea": 66.06,
+        "carpetArea": 60.4,
+        "direction": "North East",
+        "view": "City View",
+        "status": "available",
+        "price": "$450,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/2pn.webp"
+      },
+      {
+        "code": "A-06",
+        "type": "1 PN+",
+        "builtUpArea": 49.99,
+        "carpetArea": 45.25,
+        "direction": "North West",
+        "view": "City View",
+        "status": "available",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-07",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.16,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "available",
+        "price": "$250,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-08",
+        "type": "1 PN+",
+        "builtUpArea": 48.9,
+        "carpetArea": 45.25,
+        "direction": "South",
+        "view": "City View",
+        "status": "booking",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-09",
+        "type": "1 PN",
+        "builtUpArea": 43.09,
+        "carpetArea": 39.26,
+        "direction": "South West",
+        "view": "City View",
+        "status": "sold",
+        "price": "$180,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn.webp"
+      },
+      {
+        "code": "A-10",
+        "type": "1 PN+ góc",
+        "builtUpArea": 50.48,
+        "carpetArea": 45.9,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "available",
+        "price": "$265,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      },
+      {
+        "code": "A-11",
+        "type": "1 PN+ góc",
+        "builtUpArea": 49.99,
+        "carpetArea": 45.45,
+        "direction": "North West",
+        "view": "City View",
+        "status": "booking",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      },
+      {
+        "code": "A-12",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "North",
+        "view": "City View",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-13",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "East",
+        "view": "River View",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-14",
+        "type": "1 PN+",
+        "builtUpArea": 49.24,
+        "carpetArea": 45.74,
+        "direction": "South",
+        "view": "City View",
+        "status": "available",
+        "price": "$258,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "A-15",
+        "type": "2 PN",
+        "builtUpArea": 66.31,
+        "carpetArea": 60.09,
+        "direction": "South East",
+        "view": "River View",
+        "status": "sold",
+        "price": "$460,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/2pn.webp"
+      },
+      {
+        "code": "B-01",
+        "type": "1 PN",
+        "builtUpArea": 43.09,
+        "carpetArea": 39.24,
+        "direction": "South East",
+        "view": "River View",
+        "status": "available",
+        "price": "$180,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn.webp"
+      },
+      {
+        "code": "B-02",
+        "type": "1 PN",
+        "builtUpArea": 50.41,
+        "carpetArea": 45.8,
+        "direction": "East",
+        "view": "River View",
+        "status": "available",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      },
+      {
+        "code": "B-03",
+        "type": "1 PN+ góc",
+        "builtUpArea": 49.99,
+        "carpetArea": 45.45,
+        "direction": "East",
+        "view": "River View",
+        "status": "booking",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      },
+      {
+        "code": "B-04",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "East",
+        "view": "River View",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-05",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "East",
+        "view": "River View",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-06",
+        "type": "1 PN+",
+        "builtUpArea": 49.24,
+        "carpetArea": 46.03,
+        "direction": "North",
+        "view": "City View",
+        "status": "available",
+        "price": "$258,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-07",
+        "type": "2 PN loại 2",
+        "builtUpArea": 66.31,
+        "carpetArea": 60.32,
+        "direction": "North East",
+        "view": "City View",
+        "status": "sold",
+        "price": "$460,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/2pn-v2.webp"
+      },
+      {
+        "code": "B-08",
+        "type": "1 PN+",
+        "builtUpArea": 49.46,
+        "carpetArea": 45.48,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "available",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-09",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-10",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "available",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-11",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.54,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "booking",
+        "price": "$255,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-12",
+        "type": "1 PN+",
+        "builtUpArea": 49.94,
+        "carpetArea": 45.37,
+        "direction": "West",
+        "view": "Internal Park",
+        "status": "sold",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-13",
+        "type": "2 PN",
+        "builtUpArea": 66.32,
+        "carpetArea": 60.23,
+        "direction": "South West",
+        "view": "City View",
+        "status": "available",
+        "price": "$460,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/2pn.webp"
+      },
+      {
+        "code": "B-14",
+        "type": "1 PN+",
+        "builtUpArea": 48.82,
+        "carpetArea": 45.19,
+        "direction": "South West",
+        "view": "City View",
+        "status": "available",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      },
+      {
+        "code": "B-15",
+        "type": "1 PN+",
+        "builtUpArea": 48.91,
+        "carpetArea": 45.25,
+        "direction": "South West",
+        "view": "City View",
+        "status": "booking",
+        "price": "$260,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+.webp"
+      }
+    ]
+  },
+  {
+    "id": "floor-2",
+    "name": "Tầng 8 - 12A",
+    "image": "/images/plans/mau-mat-bang-tang-04.webp",
+    "isUpdating": true,
+    "units": [
+      {
+        "code": "A-2201",
+        "type": "Penthouse",
+        "area": 250,
+        "direction": "East",
+        "view": "River & City",
+        "status": "available",
+        "price": "$1,200,000",
+        "polygon": "M 20 20 L 80 20 L 80 80 L 20 80 Z",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      }
+    ]
+  },
+  {
+    "id": "floor-3",
+    "name": "Tầng 14 - 21",
+    "image": "/images/plans/mau-mat-bang-tang-05.webp",
+    "isUpdating": true,
+    "units": [
+      {
+        "code": "B-01",
+        "type": "2 Bedroom",
+        "area": 78,
+        "direction": "North",
+        "view": "City View",
+        "status": "available",
+        "price": "$260,000",
+        "polygon": "M 15 15 L 45 15 L 45 45 L 15 45 Z",
+        "room3dImage": "/images/room3d/2pn-v2.webp"
+      }
+    ]
+  },
+  {
+    "id": "floor-4",
+    "name": "Tầng 22",
+    "image": "/images/plans/mau-mat-bang-tang-06.webp",
+    "isUpdating": true,
+    "units": [
+      {
+        "code": "B-2101",
+        "type": "3 Bedroom",
+        "area": 120,
+        "direction": "South",
+        "view": "River View",
+        "status": "booking",
+        "price": "$450,000",
+        "polygon": "",
+        "room3dImage": "/images/room3d/1pn+goc.webp"
+      }
+    ]
+  }
+]

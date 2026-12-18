@@ -1,0 +1,908 @@
+[
+  {
+    "id": "scene-1",
+    "name": "Exterior View",
+    "hotspots": [
+      {
+        "id": "h18",
+        "type": "info",
+        "position": [
+          -142.6,
+          -20.57,
+          -29.84
+        ],
+        "title": "Ga S12 - Metro số 01",
+        "description": "5 phút",
+        "lineHeight": 90,
+        "textColor": "#F5D061",
+        "icon": "train"
+      },
+      {
+        "id": "h6",
+        "type": "info",
+        "position": [
+          -104.99,
+          -1.84,
+          -79.13
+        ],
+        "title": "Vincom Plaza",
+        "description": "8 phút",
+        "lineHeight": 250
+      },
+      {
+        "id": "h5",
+        "type": "info",
+        "position": [
+          -64.07,
+          -3.08,
+          -52.45
+        ],
+        "title": "KCN Sóng Thần 2",
+        "description": "7 phút",
+        "lineHeight": 160
+      },
+      {
+        "id": "h4",
+        "type": "info",
+        "position": [
+          -79.18,
+          -2.35,
+          -69.37
+        ],
+        "title": "ICD Sóng Thần",
+        "description": "7 phút",
+        "lineHeight": 90
+      },
+      {
+        "id": "h11",
+        "type": "info",
+        "position": [
+          -29.32,
+          -1.89,
+          -77.48
+        ],
+        "title": "Lotte Mart & BVQT Becamex",
+        "description": "15 phút",
+        "lineHeight": 120
+      },
+      {
+        "id": "h7",
+        "type": "info",
+        "position": [
+          -54.91,
+          -1.28,
+          -51.07
+        ],
+        "title": "KCN Đồng An",
+        "description": "10 phút",
+        "lineHeight": 200
+      },
+      {
+        "id": "h8",
+        "type": "info",
+        "position": [
+          -37.59,
+          -1,
+          -38.22
+        ],
+        "title": "KCX Linh Trung 2",
+        "description": "15 phút",
+        "lineHeight": 300
+      },
+      {
+        "id": "h3",
+        "type": "info",
+        "position": [
+          -24.35,
+          -2.97,
+          -49.18
+        ],
+        "title": "KCN VSIP 1",
+        "description": "6 phút",
+        "lineHeight": 240
+      },
+      {
+        "id": "h9",
+        "type": "info",
+        "position": [
+          3.21,
+          -1.66,
+          -45.41
+        ],
+        "title": "Aeon Mall",
+        "description": "14 phút",
+        "lineHeight": 60
+      },
+      {
+        "id": "h10",
+        "type": "info",
+        "position": [
+          5.67,
+          -1.87,
+          -60.38
+        ],
+        "title": "Sân Golf Sông Bé",
+        "description": "14 phút",
+        "lineHeight": 240
+      },
+      {
+        "id": "h1",
+        "type": "info",
+        "position": [
+          10.97,
+          -5.83,
+          -29.24
+        ],
+        "title": "Ngã 6 An Phú",
+        "description": "3 phút",
+        "lineHeight": 100,
+        "textColor": "#F5D061"
+      },
+      {
+        "id": "h2",
+        "type": "info",
+        "position": [
+          15.46,
+          -6.85,
+          -39.63
+        ],
+        "title": "Ga An Phú - Metro số 01",
+        "description": "4 phút",
+        "lineHeight": 210,
+        "textColor": "#F5D061",
+        "icon": "train"
+      },
+      {
+        "id": "hx",
+        "type": "info",
+        "position": [
+          20.64,
+          -18.22,
+          -15.85
+        ],
+        "title": "Fenica Sales Gallery",
+        "description": "Ngay tại dự án",
+        "lineHeight": 160
+      },
+      {
+        "id": "h12",
+        "type": "info",
+        "position": [
+          22.99,
+          -4.62,
+          -38.29
+        ],
+        "title": "BVĐK An Phú",
+        "description": "5 phút",
+        "lineHeight": 320
+      },
+      {
+        "id": "h13",
+        "type": "info",
+        "position": [
+          34.04,
+          -3.19,
+          -46.32
+        ],
+        "title": "BV Columbia Asia",
+        "description": "8 phút",
+        "lineHeight": 220
+      },
+      {
+        "id": "h15",
+        "type": "info",
+        "position": [
+          63.02,
+          -5.23,
+          -70.59
+        ],
+        "title": "ĐH Kinh tế - Kỹ thuật Bình Dương",
+        "description": "7 phút",
+        "lineHeight": 60
+      },
+      {
+        "id": "h16",
+        "type": "info",
+        "position": [
+          98.42,
+          -8.05,
+          -22.68
+        ],
+        "title": "THCS Nguyễn Văn Trỗi & TH An Phú 1",
+        "description": "6 phút",
+        "lineHeight": 260
+      },
+      {
+        "id": "h19",
+        "type": "info",
+        "position": [
+          72.7,
+          -5.44,
+          40.91
+        ],
+        "title": "Chợ Phú An",
+        "description": "5 phút",
+        "lineHeight": 80
+      },
+      {
+        "id": "h20",
+        "type": "info",
+        "position": [
+          32.43,
+          -7.49,
+          41.74
+        ],
+        "title": "Khu Du lịch Hố Lang",
+        "description": "2 phút",
+        "lineHeight": 160
+      },
+      {
+        "id": "h21",
+        "type": "info",
+        "position": [
+          -8.88,
+          -3.24,
+          51.69
+        ],
+        "title": "KĐT Đông Bình Dương",
+        "description": "7 phút",
+        "lineHeight": 80
+      },
+      {
+        "id": "h22",
+        "type": "info",
+        "position": [
+          -30.11,
+          -2.99,
+          34.41
+        ],
+        "title": "THCS Tân Bình",
+        "description": "4 phút",
+        "lineHeight": 100
+      },
+      {
+        "id": "h23",
+        "type": "info",
+        "position": [
+          -46.44,
+          -1.29,
+          26.13
+        ],
+        "title": "Chợ Tân Bình",
+        "description": "5 phút",
+        "lineHeight": 200
+      },
+      {
+        "id": "h25",
+        "type": "info",
+        "position": [
+          -95.73,
+          -0.73,
+          19.48
+        ],
+        "title": "KCN Tân Đông Hiệp",
+        "description": "8 phút",
+        "lineHeight": 160
+      },
+      {
+        "id": "h26",
+        "type": "info",
+        "position": [
+          -116.68,
+          0.3,
+          3.5
+        ],
+        "title": "Làng Đại học",
+        "description": "16 phút",
+        "lineHeight": 210
+      },
+      {
+        "id": "h27",
+        "type": "info",
+        "position": [
+          -113.8,
+          -23.57,
+          42.38
+        ],
+        "title": "VÀNH ĐAI 3 TP.HCM",
+        "description": "8 LÀN XE CAO TỐC TRÊN CAO",
+        "lineHeight": 180,
+        "textColor": "#F5D061"
+      },
+      {
+        "id": "h31",
+        "type": "info",
+        "position": [
+          168.03,
+          -31.01,
+          -108.49
+        ],
+        "title": "CAO TỐC TPHCM – TDM - CT",
+        "description": "LỘ GIỚI 60 MÉT - 10 LÀN XE",
+        "lineHeight": 160,
+        "textColor": "#F5D061"
+      },
+      {
+        "id": "h32",
+        "type": "info",
+        "position": [
+          -31.34,
+          -0.34,
+          33.43
+        ],
+        "title": "Cụm công nghiệp",
+        "description": "10 phút",
+        "lineHeight": 140
+      },
+      {
+        "id": "h24",
+        "type": "info",
+        "position": [
+          -45.05,
+          0,
+          28.48
+        ],
+        "title": "THPT Nguyễn Thị Minh Khai & THCS Tân Đông Hiệp B",
+        "description": "7 phút",
+        "lineHeight": 280
+      },
+      {
+        "id": "h33",
+        "type": "info",
+        "position": [
+          90.17,
+          -11.76,
+          -44.68
+        ],
+        "title": "Tiểu học an Phú 3",
+        "description": "6 phút",
+        "lineHeight": 220
+      },
+      {
+        "id": "h34",
+        "type": "info",
+        "position": [
+          192.25,
+          -13.63,
+          61.81
+        ],
+        "title": "Chợ Phú phong",
+        "description": "5 phút",
+        "lineHeight": 150
+      },
+      {
+        "id": "h35",
+        "type": "info",
+        "position": [
+          200.65,
+          -18.77,
+          -18.77
+        ],
+        "title": "Điện máy chợ lớn",
+        "description": "4 phút",
+        "lineHeight": 100
+      },
+      {
+        "id": "h36",
+        "type": "info",
+        "position": [
+          -86.7,
+          -99.9,
+          91.24
+        ],
+        "title": "Trường mần non Hoa Anh Đào",
+        "description": "1 phút",
+        "lineHeight": 140
+      },
+      {
+        "id": "h37",
+        "type": "info",
+        "position": [
+          191.79,
+          -62.71,
+          15.78
+        ],
+        "title": "Trường mần non Ánh Mai",
+        "description": "1 phút",
+        "lineHeight": 120
+      },
+      {
+        "id": "h38",
+        "type": "info",
+        "position": [
+          9.11,
+          -2.05,
+          52.56
+        ],
+        "title": "Tổ hợp Giáo dục FPT 8,4 ha",
+        "description": "10 phút",
+        "lineHeight": 140
+      },
+      {
+        "id": "h39",
+        "type": "info",
+        "position": [
+          -1.65,
+          -6.07,
+          52.17
+        ],
+        "title": "KĐT Suối Cây Sao 16 ha",
+        "description": "3 phút",
+        "lineHeight": 240
+      },
+      {
+        "id": "h40",
+        "type": "info",
+        "position": [
+          -24.52,
+          -1.91,
+          38.66
+        ],
+        "title": " KĐT Mới Tân Bình 32,5 ha",
+        "description": "4 phút",
+        "lineHeight": 240
+      },
+      {
+        "id": "h41",
+        "type": "info",
+        "position": [
+          -68.62,
+          -132.74,
+          -59.09
+        ],
+        "title": "BÁCH HÓA XANH",
+        "description": "1 phút",
+        "lineHeight": 100
+      },
+      {
+        "id": "h42",
+        "type": "info",
+        "position": [
+          -82.95,
+          -123.94,
+          -59.82
+        ],
+        "title": "Siêu thị MAXIDI",
+        "description": "1 phút",
+        "lineHeight": 120
+      }
+    ],
+    "lines": [
+      {
+        "id": "line-1785662280427",
+        "points": [
+          [
+            -48.1,
+            -1.24,
+            13.59
+          ],
+          [
+            -46.62,
+            -2.26,
+            17.92
+          ],
+          [
+            -45.36,
+            -2.84,
+            20.85
+          ],
+          [
+            -44.01,
+            -3.17,
+            23.51
+          ],
+          [
+            -43.21,
+            -3.99,
+            24.84
+          ],
+          [
+            -42.79,
+            -4.48,
+            25.48
+          ],
+          [
+            -42.8,
+            -5.16,
+            25.34
+          ],
+          [
+            -44.29,
+            -7.08,
+            22.09
+          ],
+          [
+            -45.81,
+            -9.42,
+            17.69
+          ],
+          [
+            -47.46,
+            -14.85,
+            5.16
+          ],
+          [
+            -30.43,
+            -25.14,
+            -30.68
+          ],
+          [
+            -14.21,
+            -24.1,
+            -41.44
+          ],
+          [
+            19,
+            -13.36,
+            -44.28
+          ],
+          [
+            28.05,
+            -8.23,
+            -40.56
+          ],
+          [
+            31.26,
+            -6.75,
+            -38.44
+          ],
+          [
+            33.47,
+            -6.01,
+            -36.65
+          ],
+          [
+            34.24,
+            -5.8,
+            -35.97
+          ],
+          [
+            37.66,
+            -4.85,
+            -32.54
+          ],
+          [
+            38.46,
+            -4.48,
+            -31.64
+          ],
+          [
+            40.23,
+            -3.95,
+            -29.43
+          ],
+          [
+            41.57,
+            -3.31,
+            -27.59
+          ],
+          [
+            42.3,
+            -2.69,
+            -26.52
+          ],
+          [
+            43.45,
+            -2.87,
+            -24.58
+          ],
+          [
+            43.9,
+            -2.66,
+            -23.78
+          ],
+          [
+            45.89,
+            -2.59,
+            -19.68
+          ],
+          [
+            46.55,
+            -2.32,
+            -18.11
+          ],
+          [
+            47.41,
+            -1.47,
+            -15.81
+          ]
+        ],
+        "color": "#2563eb",
+        "dashed": true,
+        "animated": true,
+        "label": "MỸ PHƯỚC - TÂN VẠN - LỘ GIỚI 64M - 10 LÀN XE"
+      },
+      {
+        "id": "line-1785665145510",
+        "points": [
+          [
+            -49.75,
+            -2.35,
+            -4.46
+          ],
+          [
+            -48.62,
+            -4.85,
+            -10.63
+          ],
+          [
+            -48.65,
+            -9.51,
+            -6.51
+          ],
+          [
+            -48.37,
+            -11.63,
+            -5.06
+          ],
+          [
+            -47.13,
+            -11.98,
+            -11.62
+          ],
+          [
+            -46.24,
+            -15.69,
+            -10.77
+          ],
+          [
+            -40.87,
+            -25,
+            -14.3
+          ],
+          [
+            -24.19,
+            -38.38,
+            -21.01
+          ],
+          [
+            31.39,
+            -35.42,
+            -16.12
+          ],
+          [
+            43.37,
+            -24.39,
+            -4.92
+          ],
+          [
+            47.28,
+            -16,
+            2.98
+          ],
+          [
+            48.02,
+            -13.25,
+            4.28
+          ],
+          [
+            48.55,
+            -10.4,
+            5.92
+          ],
+          [
+            48.99,
+            -7.64,
+            6.46
+          ],
+          [
+            49.11,
+            -6.77,
+            6.48
+          ],
+          [
+            48.81,
+            -6.85,
+            8.41
+          ],
+          [
+            48.29,
+            -6.63,
+            11.13
+          ],
+          [
+            46.4,
+            -5.58,
+            17.77
+          ],
+          [
+            46.23,
+            -4.9,
+            18.4
+          ],
+          [
+            45.28,
+            -5.22,
+            20.56
+          ],
+          [
+            36.44,
+            -3.14,
+            34.09
+          ],
+          [
+            34.93,
+            -2.64,
+            35.67
+          ],
+          [
+            33.23,
+            -1.52,
+            37.33
+          ],
+          [
+            30.65,
+            -0.29,
+            39.5
+          ]
+        ],
+        "color": "#ca8a04",
+        "dashed": true,
+        "animated": true,
+        "label": "TRẦN QUANG DIỆU - LỘ GIỚI 22M - 4 LÀN XE"
+      },
+      {
+        "id": "line-1785844703251",
+        "points": [
+          [
+            -47.7,
+            -11.72,
+            -9.35
+          ],
+          [
+            -44.42,
+            -11.7,
+            -19.74
+          ],
+          [
+            -40.87,
+            -11.7,
+            -26.32
+          ],
+          [
+            -37.26,
+            -12.18,
+            -31.04
+          ],
+          [
+            -18.94,
+            -14.09,
+            -44.08
+          ],
+          [
+            -3.39,
+            -13.09,
+            -48.14
+          ],
+          [
+            4.92,
+            -11.76,
+            -48.35
+          ],
+          [
+            10.72,
+            -10.48,
+            -47.7
+          ],
+          [
+            19.39,
+            -8.66,
+            -45.27
+          ],
+          [
+            22.89,
+            -7.6,
+            -43.8
+          ],
+          [
+            27.34,
+            -5.41,
+            -41.51
+          ],
+          [
+            28.3,
+            -4.28,
+            -41
+          ],
+          [
+            28.39,
+            -2.66,
+            -41.07
+          ],
+          [
+            30.24,
+            -1.7,
+            -39.78
+          ]
+        ],
+        "color": "#ca8a04",
+        "dashed": true,
+        "animated": true
+      },
+      {
+        "id": "line-1785766711461",
+        "points": [
+          [
+            -39.5,
+            -0.97,
+            -30.64
+          ],
+          [
+            -28.25,
+            -3.82,
+            -41.08
+          ],
+          [
+            -14.41,
+            -5.98,
+            -47.5
+          ],
+          [
+            26.18,
+            -10.54,
+            -41.27
+          ],
+          [
+            49.48,
+            -6.85,
+            2.15
+          ],
+          [
+            41.2,
+            -2.41,
+            28.22
+          ],
+          [
+            39.6,
+            -0.7,
+            30.52
+          ]
+        ],
+        "color": "#DC143C",
+        "dashed": true,
+        "animated": true,
+        "label": "DT743 - LỘ GIỚI 60M - 10 LÀN XE"
+      }
+    ],
+    "models": [
+      {
+        "id": "model-project",
+        "url": "/models/project.glb",
+        "position": [
+          -110,
+          -259,
+          -168
+        ],
+        "rotation": [
+          0,
+          -1.55,
+          0
+        ],
+        "scale": [
+          0.2,
+          0.2,
+          0.3
+        ]
+      }
+    ],
+    "imageBase": "/panos/reality/exterior"
+  },
+  {
+    "id": "scene-2",
+    "name": "High Floor View (Level 22)",
+    "hotspots": [
+      {
+        "id": "h3",
+        "type": "scene",
+        "position": [
+          -10,
+          -5,
+          20
+        ],
+        "targetSceneId": "scene-1",
+        "title": "Go back to Exterior"
+      }
+    ],
+    "imageBase": "/panos/reality/level22"
+  }
+]

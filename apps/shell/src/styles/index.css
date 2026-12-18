@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@import "../../../../packages/ui-kit/src/tokens.css";
+
+/* Scan all monorepo packages & federated remotes so 1 unified Tailwind v4 sheet covers everything */
+@source "../../../../packages/ui-kit/src";
+@source "../../../../packages/engine-3d/src";
+@source "../../../remote-vr/src";
+@source "../../../remote-location/src";
+@source "../../../remote-catalog/src";

@@ -1,0 +1,14 @@
+{
+  "name": "@vr/asset-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "optimize": "node optimize-assets.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/cli": "^4.1.0",
+    "sharp": "^0.34.1",
+    "wawoff2": "^2.0.1"
+  }
+}

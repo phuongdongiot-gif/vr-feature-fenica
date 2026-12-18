@@ -1,0 +1,704 @@
+
+@font-face {
+  font-family: "SVN-MarkPro";
+  src: url("/fonts/SVN-MarkPro-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "SVN-MarkPro";
+  src: url("/fonts/SVN-MarkPro-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "SVN-MarkPro";
+  src: url("/fonts/SVN-MarkPro-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "SVN-MarkPro";
+  src: url("/fonts/SVN-MarkPro-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "SVN-MarkPro";
+  src: url("/fonts/SVN-MarkPro-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "SVN-MarkPro", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-navy-950: #060d16;
+  --color-navy-900: #09121d;
+  --color-navy-800: #0f1e2e;
+  --color-gold-300: #f7e1a0;
+  --color-gold-400: #e8c674;
+  --color-gold-500: #d4ae6f;
+  --color-gold-600: #b88e4a;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #09121d;
+    color: #f8fafc;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Responsive root scaling for large displays, Full HD / 2K / 4K Smart TVs & kiosks */
+  @media (min-width: 1920px) and (min-height: 1000px) {
+    html {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 2560px) and (min-height: 1300px) {
+    html {
+      font-size: 20px;
+    }
+  }
+  @media (min-width: 3200px) and (min-height: 1700px) {
+    html {
+      font-size: 25px;
+    }
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+}
+
+.glass-surface {
+  background: rgba(10, 20, 32, 0.84);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 36px rgba(0, 0, 0, 0.42);
+}
+
+.glass-surface-gold {
+  background: rgba(11, 22, 34, 0.96);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(212, 174, 111, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 225, 160, 0.18),
+    0 20px 56px rgba(0, 0, 0, 0.65);
+}
+
+.glass-pill {
+  background: rgba(10, 20, 32, 0.82);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.glass-pill-active {
+  background: linear-gradient(135deg, rgba(212, 174, 111, 0.92), rgba(184, 142, 74, 0.92));
+  border: 1px solid rgba(247, 225, 160, 0.65);
+  color: #09121d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 28px rgba(212, 174, 111, 0.35);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(212, 174, 111, 0.35);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 174, 111, 0.65);
+}
+
+@keyframes hotspot-pulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.animate-hotspot-pulse {
+  animation: hotspot-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes vr-ripple {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.78;
+  }
+  75% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes vr-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vr-float {
+  0%,
+  100% {
+    transform: translateY(1.5px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.animate-vr-ripple {
+  animation: vr-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.animate-vr-ripple-delay {
+  animation: vr-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+}
+.animate-vr-orbit {
+  animation: vr-orbit 11s linear infinite;
+}
+.animate-vr-float {
+  animation: vr-float 2.2s ease-in-out infinite;
+}
+
+/* Luxury FENICA loading screen animations */
+@keyframes fenica-shimmer {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+@keyframes fenica-aura {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.52;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.92;
+  }
+}
+
+@keyframes fenica-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(4px);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+.animate-fenica-shimmer {
+  background: linear-gradient(
+    112deg,
+    rgba(247, 225, 160, 0) 28%,
+    rgba(255, 250, 232, 0.92) 48%,
+    rgba(247, 225, 160, 0.65) 54%,
+    rgba(247, 225, 160, 0) 70%
+  );
+  background-size: 260% 100%;
+  animation: fenica-shimmer 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-fenica-aura {
+  animation: fenica-aura 2.8s ease-in-out infinite;
+}
+
+.animate-fenica-reveal {
+  animation: fenica-reveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Infrastructure Metro blueprint animated pulse flow */
+@keyframes metro-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -120;
+  }
+}
+
+.animate-metro-flow {
+  animation: metro-flow 2.8s linear infinite;
+}
+
+.animate-metro-flow-slow {
+  animation: metro-flow 4.2s linear infinite;
+}
+
+/* VIP Metro station badge subtle sheen & radar glow */
+@keyframes metro-badge-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  40%,
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.animate-metro-badge-sheen {
+  animation: metro-badge-sheen 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes metro-beacon-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 18px rgba(45, 212, 191, 0.42),
+      0 0 6px rgba(247, 225, 160, 0.32),
+      0 10px 26px rgba(0, 0, 0, 0.58);
+  }
+  50% {
+    box-shadow:
+      0 0 30px rgba(45, 212, 191, 0.72),
+      0 0 12px rgba(247, 225, 160, 0.55),
+      0 12px 30px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.metro-station-pill {
+  animation: metro-beacon-breathe 3s ease-in-out infinite;
+}
+
+/* Interactive inline SVG Location Map (#map-animation-svg) */
+@keyframes loc-pin-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3.2px);
+  }
+}
+
+@keyframes loc-pin-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loc-pin-halo {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.92;
+  }
+}
+
+@keyframes loc-pin-sheen {
+  0% {
+    transform: translateX(-18px) rotate(24deg);
+  }
+  38%,
+  100% {
+    transform: translateX(62px) rotate(24deg);
+  }
+}
+
+@keyframes loc-sparkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.65);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes loc-dot-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -23;
+  }
+}
+
+@keyframes loc-dash-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+@keyframes loc-road-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px rgba(255, 138, 0, 0.45));
+    opacity: 0.88;
+  }
+  50% {
+    filter: drop-shadow(0 0 6px rgba(255, 196, 86, 0.92));
+    opacity: 1;
+  }
+}
+
+@keyframes loc-arc-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes loc-arc-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+#map-animation-svg #fenica-n-pin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: loc-pin-float 3.2s ease-in-out infinite;
+  transition: filter 240ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #map-animation-svg #fenica-n-pin:hover {
+    filter: drop-shadow(0 0 10px rgba(255, 240, 190, 0.95));
+  }
+}
+
+#map-animation-svg #fenica-pin-orbit {
+  transform-origin: 332.25px 147px;
+  animation: loc-pin-orbit 18s linear infinite;
+}
+
+#map-animation-svg #fenica-pin-halo {
+  transform-origin: 332.25px 147.5px;
+  animation: loc-pin-halo 3.2s ease-in-out infinite;
+}
+
+#map-animation-svg #fenica-pin-beam {
+  animation: loc-pin-halo 3.6s ease-in-out infinite;
+  transform-origin: 332px 175px;
+}
+
+#map-animation-svg #fenica-pin-sheen {
+  transform-origin: 332px 150px;
+  animation: loc-pin-sheen 4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+#map-animation-svg .fenica-pin-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: loc-sparkle 2.4s ease-in-out infinite;
+}
+#map-animation-svg .fenica-pin-sparkle:nth-child(2) {
+  animation-delay: 0.8s;
+}
+#map-animation-svg .fenica-pin-sparkle:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+#map-animation-svg .st66,
+#map-animation-svg .st79,
+#map-animation-svg .st84 {
+  animation: loc-dot-flow 1.8s linear infinite;
+  filter: drop-shadow(0 0 2px rgba(0, 255, 236, 0.6));
+}
+
+#map-animation-svg .st88,
+#map-animation-svg .st90,
+#map-animation-svg .st91,
+#map-animation-svg .st92,
+#map-animation-svg .st93 {
+  animation: loc-dash-flow 3s linear infinite;
+}
+
+#map-animation-svg .st76 {
+  animation: loc-road-pulse 2.8s ease-in-out infinite;
+}
+
+#map-animation-svg .st68,
+#map-animation-svg .st73 {
+  filter: drop-shadow(0 0 3px rgba(0, 255, 236, 0.85));
+}
+
+.animate-loc-arc-draw {
+  animation: loc-arc-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-loc-arc-flow {
+  animation: loc-arc-flow 1.8s linear infinite;
+}
+
+/* Tactile hover & touch micro-interactions (scoped to fine pointers to prevent sticky hover on touch) */
+.interactive-pill {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 260ms ease,
+    color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .interactive-pill:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    border-color: rgba(247, 225, 160, 0.58);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 10px 26px rgba(0, 0, 0, 0.48),
+      0 0 18px rgba(212, 174, 111, 0.22);
+  }
+}
+
+.interactive-pill:active:not(:disabled) {
+  transform: scale(0.94) translateY(0);
+}
+
+.interactive-card {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    box-shadow 280ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .interactive-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(232, 198, 116, 0.62);
+    box-shadow:
+      0 16px 38px rgba(0, 0, 0, 0.52),
+      0 0 22px rgba(212, 174, 111, 0.16);
+  }
+}
+
+.interactive-card:active {
+  transform: scale(0.985) translateY(-1px);
+}
+
+/* Subtle diagonal gold sheen sweep on active / primary buttons */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-shimmer:hover::after {
+    transform: translateX(130%);
+  }
+}
+
+/* Ephemeral golden touch/tap feedback ring */
+@keyframes tap-ring {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.35);
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1.45);
+    opacity: 0;
+  }
+}
+
+.vr-tap-ring {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(247, 225, 160, 0.85);
+  background: radial-gradient(circle, rgba(247, 225, 160, 0.18), transparent 70%);
+  pointer-events: none;
+  z-index: 250;
+  animation: tap-ring 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+/* Accessibility: clear keyboard / TV D-pad focus ring (WCAG 2.1 AA) */
+:focus-visible {
+  outline: 2px solid #f7e1a0;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1920px) {
+  :focus-visible {
+    outline-width: 3px;
+    outline-offset: 3px;
+  }
+}
+
+/* Compact landscape phone adjustments */
+@media (max-height: 480px) and (orientation: landscape) {
+  .vr-hide-short-landscape {
+    display: none !important;
+  }
+}
+
+/* Reduced motion support (OS preference + user override) */
+@media (prefers-reduced-motion: reduce) {
+  .animate-hotspot-pulse,
+  .animate-vr-ripple,
+  .animate-vr-ripple-delay,
+  .animate-vr-orbit,
+  .animate-vr-float,
+  .animate-fenica-shimmer,
+  .animate-fenica-aura,
+  .animate-fenica-reveal,
+  .animate-metro-flow,
+  .animate-metro-flow-slow,
+  .animate-metro-badge-sheen,
+  .metro-station-pill,
+  .animate-loc-arc-draw,
+  .animate-loc-arc-flow,
+  #map-animation-svg *,
+  .vr-tap-ring,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-reduced-motion="true"] .animate-hotspot-pulse,
+html[data-reduced-motion="true"] .animate-vr-ripple,
+html[data-reduced-motion="true"] .animate-vr-ripple-delay,
+html[data-reduced-motion="true"] .animate-vr-orbit,
+html[data-reduced-motion="true"] .animate-vr-float,
+html[data-reduced-motion="true"] .animate-fenica-shimmer,
+html[data-reduced-motion="true"] .animate-fenica-aura,
+html[data-reduced-motion="true"] .animate-fenica-reveal,
+html[data-reduced-motion="true"] .animate-metro-flow,
+html[data-reduced-motion="true"] .animate-metro-flow-slow,
+html[data-reduced-motion="true"] .animate-metro-badge-sheen,
+html[data-reduced-motion="true"] .metro-station-pill,
+html[data-reduced-motion="true"] .animate-loc-arc-draw,
+html[data-reduced-motion="true"] .animate-loc-arc-flow,
+html[data-reduced-motion="true"] #map-animation-svg *,
+html[data-reduced-motion="true"] .vr-tap-ring,
+html[data-reduced-motion="true"] .animate-pulse,
+html[data-reduced-motion="true"] .animate-spin {
+  animation: none !important;
+}
+
+html[data-reduced-motion="true"] * {
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* High contrast mode (OS preference + user override) */
+html[data-high-contrast="true"] .glass-surface,
+html[data-high-contrast="true"] .glass-pill {
+  background: rgba(4, 10, 18, 0.96);
+  border-color: rgba(247, 225, 160, 0.72);
+}
+
+html[data-high-contrast="true"] .glass-surface-gold {
+  background: rgba(4, 10, 18, 0.99);
+  border-color: rgba(247, 225, 160, 0.92);
+}
+
+html[data-high-contrast="true"] :focus-visible {
+  outline: 3px solid #f7e1a0;
+  outline-offset: 3px;
+}
+
+/* Off-screen projected nav hotspots: invisible & unclickable, yet still Tab-focusable */
+.vr-pin-nav[data-offscreen="true"] {
+  opacity: 0;
+  pointer-events: none !important;
+}
+.vr-pin-nav[data-offscreen="true"] button {
+  pointer-events: none !important;
+}

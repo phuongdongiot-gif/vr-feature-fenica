@@ -1,0 +1,20 @@
+{
+  "slug": "fenica",
+  "title": "Fenica VR 360° | Trải Nghiệm Thực Tế Ảo Toàn Cảnh",
+  "cdnBase": "",
+  "wpApi": "https://fenica.vn/wp-json/wp/v2",
+  "theme": {
+    "navy950": "#060d16",
+    "navy900": "#09121d",
+    "navy800": "#0f1e2e",
+    "gold300": "#f7e1a0",
+    "gold400": "#e8c674",
+    "gold500": "#d4ae6f",
+    "gold600": "#b88e4a"
+  },
+  "remotes": {
+    "remote_vr": "http://127.0.0.1:4174/mf-manifest.json",
+    "remote_location": "http://127.0.0.1:4175/mf-manifest.json",
+    "remote_catalog": "http://127.0.0.1:4176/mf-manifest.json"
+  }
+}

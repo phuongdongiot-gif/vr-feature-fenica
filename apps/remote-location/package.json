@@ -1,0 +1,24 @@
+{
+  "name": "remote-location",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rsbuild dev --port 4175",
+    "build": "rsbuild build",
+    "preview": "rsbuild preview --port 4175 --host 127.0.0.1",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-spring/web": "^10.0.1",
+    "@vr/contracts": "workspace:*",
+    "@vr/data-fenica": "workspace:*",
+    "@vr/mf-config": "workspace:*",
+    "@vr/state": "workspace:*",
+    "@vr/ui-kit": "workspace:*",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.4"
+  }
+}

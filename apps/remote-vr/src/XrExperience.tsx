@@ -1,0 +1,1513 @@
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { RoundedBox, Text, useGLTF } from '@react-three/drei'
+import * as THREE from 'three'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { useAppStore, useShallow, type AppMode, type XrPanelId } from '@vr/state'
+import {
+  exitActiveXrSession,
+  loadCubemapTier,
+  loadEquirectTier,
+  playXrClick,
+  prefetchCubemap,
+  prefetchEquirect,
+  triggerXrHaptic,
+  yawPitchToVec3,
+} from '@vr/engine-3d'
+import {
+  APARTMENT_1PN_ROOMS,
+  APARTMENT_2PN_ROOMS,
+  VIRTUAL_ROOMS,
+  ROOM_BY_ID,
+  galleryManifest,
+  realityScenesRaw,
+} from '@vr/data-fenica'
+import type { CubemapRoom, RealityScene } from '@vr/contracts'
+import { configureBuildingGltf } from './ProjectModelScene'
+
+const realityScenes = realityScenesRaw as unknown as RealityScene[]
+
+type GalleryCat = keyof typeof galleryManifest
+const GALLERY_TABS: { id: GalleryCat; label: string }[] = [
+  { id: 'phoi_canh', label: 'Phối cảnh' },
+  { id: 'tien_ich', label: 'Tiện ích' },
+  { id: '1pn', label: '1PN+' },
+  { id: '2pn', label: '2PN' },
+  { id: 'tien_do', label: 'Tiến độ' },
+]
+
+const FLOORPLAN_TABS = [
+  { id: '3-7', label: 'Tầng 3-7', src: '/images/plans/plan-3-7.webp' },
+  { id: '8-12a', label: 'Tầng 8-12A', src: '/images/plans/plan-8-12a.webp' },
+  { id: '14-21', label: 'Tầng 14-21', src: '/images/plans/plan-14-21.webp' },
+  { id: '22', label: 'Tầng 22', src: '/images/plans/plan-22.webp' },
+]
+
+const MODE_BUTTONS: { id: AppMode; label: string; route: string }[] = [
+  { id: 'reality', label: 'Thực tế', route: '/' },
+  { id: 'virtual', label: 'Phối cảnh VIEW', route: '/3d' },
+  { id: 'apartment-1pn', label: 'Căn hộ 1PN+', route: '/can-ho/1pn' },
+  { id: 'apartment-2pn', label: 'Căn hộ 2PN', route: '/can-ho/2pn' },
+]
+
+const PANEL_BUTTONS: { id: Exclude<XrPanelId, null>; label: string }[] = [
+  { id: 'overview', label: 'Tổng quan' },
+  { id: 'gallery', label: 'Thư viện' },
+  { id: 'floorplan', label: 'Mặt bằng' },
+  { id: 'map', label: 'Bản đồ' },
+  { id: 'blueprint', label: 'Hạ tầng' },
+]
+
+const NAV_COLOR = '#09121d'
+const GOLD = '#e8c674'
+const GOLD_BRIGHT = '#f7e1a0'
+const CYAN = '#2dd4bf'
+const NO_RAYCAST = () => null
+const GAZE_DWELL_MS = 1050
+const CLICK_DEDUP_MS = 350
+const SLOW_PINCH_MAX_MS = 1400
+const tmpHeadPos = new THREE.Vector3()
+const tmpHeadDir = new THREE.Vector3()
+
+const DWELL_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const DWELL_FRAG = /* glsl */ `
+  uniform float uProgress;
+  uniform float uInner;
+  uniform float uOuter;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+  void main() {
+    if (uProgress <= 0.005) discard;
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r < uInner || r > uOuter) discard;
+    float angle = atan(p.x, p.y);
+    if (angle < 0.0) angle += 6.28318530718;
+    float norm = angle / 6.28318530718;
+    if (norm > uProgress) discard;
+    float edge = smoothstep(uInner, uInner + 0.04, r) * (1.0 - smoothstep(uOuter - 0.04, uOuter, r));
+    gl_FragColor = vec4(uColor, 0.96 * edge);
+  }
+`
+
+function isGazeEvent(e: ThreeEvent<PointerEvent>): boolean {
+  const pt = (e as unknown as { pointerType?: string }).pointerType ?? e.nativeEvent?.pointerType ?? ''
+  return String(pt).toLowerCase().includes('gaze')
+}
+
+/**
+ * Reliable XR pointer interaction hook supporting:
+ * - Instant click (controller trigger / hand pinch / mouse / touch)
+ * - Slow pinch fallback (>300ms where @pmndrs/pointer-events drops `click`)
+ * - Gaze dwell auto-activation (~1.05s) for headset-only users
+ * - Seamless hover across multiple hit meshes (e.g. disc + floating label)
+ */
+function useXrInteract({
+  onActivate,
+  onHover,
+  soundPitch = 780,
+}: {
+  onActivate: () => void
+  onHover?: () => void
+  soundPitch?: number
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [pressed, setPressed] = useState(false)
+  const hoverCountRef = useRef(0)
+  const outTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pressStartRef = useRef<number | null>(null)
+  const lastFiredRef = useRef(0)
+  const gazeStartRef = useRef<number | null>(null)
+  const gazeFiredRef = useRef(false)
+  const dwellProgressRef = useRef(0)
+  const onActivateRef = useRef(onActivate)
+  const onHoverRef = useRef(onHover)
+  onActivateRef.current = onActivate
+  onHoverRef.current = onHover
+
+  useEffect(
+    () => () => {
+      if (outTimerRef.current) clearTimeout(outTimerRef.current)
+    },
+    []
+  )
+
+  const fire = useCallback(() => {
+    const now = performance.now()
+    if (now - lastFiredRef.current < CLICK_DEDUP_MS) return
+    lastFiredRef.current = now
+    pressStartRef.current = null
+    gazeStartRef.current = null
+    gazeFiredRef.current = true
+    dwellProgressRef.current = 0
+    setPressed(false)
+    playXrClick(soundPitch)
+    triggerXrHaptic(0.32, 24)
+    onActivateRef.current()
+  }, [soundPitch])
+
+  useFrame(() => {
+    if (gazeStartRef.current !== null && !gazeFiredRef.current) {
+      const elapsed = performance.now() - gazeStartRef.current
+      const p = Math.min(1, elapsed / GAZE_DWELL_MS)
+      dwellProgressRef.current = p
+      if (p >= 1) fire()
+    } else if (dwellProgressRef.current > 0) {
+      dwellProgressRef.current = 0
+    }
+  })
+
+  const handlers = useMemo(
+    () => ({
+      onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation()
+        if (outTimerRef.current) {
+          clearTimeout(outTimerRef.current)
+          outTimerRef.current = null
+        }
+        hoverCountRef.current += 1
+        if (hoverCountRef.current === 1) {
+          setHovered(true)
+          gazeFiredRef.current = false
+          triggerXrHaptic(0.09, 12)
+          onHoverRef.current?.()
+        }
+        if (isGazeEvent(e) && gazeStartRef.current === null && !gazeFiredRef.current) {
+          gazeStartRef.current = performance.now()
+        }
+      },
+      onPointerOut: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation()
+        hoverCountRef.current = Math.max(0, hoverCountRef.current - 1)
+        if (hoverCountRef.current === 0) {
+          outTimerRef.current = setTimeout(() => {
+            if (hoverCountRef.current === 0) {
+              setHovered(false)
+              setPressed(false)
+              pressStartRef.current = null
+              gazeStartRef.current = null
+              gazeFiredRef.current = false
+              dwellProgressRef.current = 0
+            }
+          }, 60)
+        }
+      },
+      onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation()
+        setPressed(true)
+        pressStartRef.current = performance.now()
+        onHoverRef.current?.()
+      },
+      onPointerUp: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation()
+        setPressed(false)
+        if (pressStartRef.current !== null && performance.now() - pressStartRef.current <= SLOW_PINCH_MAX_MS) {
+          fire()
+        }
+        pressStartRef.current = null
+      },
+      onClick: (e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        fire()
+      },
+    }),
+    [fire]
+  )
+
+  return { hovered, pressed, dwellProgressRef, handlers }
+}
+
+function SpatialPill({
+  position,
+  width = 0.24,
+  height = 0.068,
+  label,
+  active = false,
+  tone = 'default',
+  fontSize = 0.022,
+  onClick,
+  onHover,
+}: {
+  position: [number, number, number]
+  width?: number
+  height?: number
+  label: string
+  active?: boolean
+  tone?: 'default' | 'cyan' | 'danger'
+  fontSize?: number
+  onClick: () => void
+  onHover?: () => void
+}) {
+  const { hovered, pressed, dwellProgressRef, handlers } = useXrInteract({
+    onActivate: onClick,
+    onHover,
+    soundPitch: active ? 640 : 780,
+  })
+  const { highContrast, reducedMotion } = useAppStore(
+    useShallow((s) => ({ highContrast: s.highContrast, reducedMotion: s.reducedMotion }))
+  )
+  const dwellBarRef = useRef<THREE.Mesh>(null)
+  const bg = highContrast
+    ? active
+      ? tone === 'cyan'
+        ? '#5eead4'
+        : '#f7e1a0'
+      : tone === 'danger'
+        ? hovered
+          ? '#b91c1c'
+          : '#7f1d1d'
+        : hovered
+          ? '#1e293b'
+          : '#040a12'
+    : active
+      ? tone === 'cyan'
+        ? '#0d9488'
+        : '#d4ae6f'
+      : hovered
+        ? tone === 'danger'
+          ? '#7f1d1d'
+          : '#15293e'
+        : tone === 'danger'
+          ? '#3b0f14'
+          : '#0c1826'
+  const border = highContrast
+    ? active || hovered
+      ? '#ffffff'
+      : tone === 'danger'
+        ? '#fca5a5'
+        : GOLD_BRIGHT
+    : active
+      ? GOLD_BRIGHT
+      : hovered
+        ? tone === 'cyan'
+          ? CYAN
+          : GOLD
+        : '#ffffff'
+  const textColor = highContrast
+    ? active
+      ? '#000000'
+      : '#ffffff'
+    : active
+      ? '#060d16'
+      : hovered
+        ? GOLD_BRIGHT
+        : tone === 'danger'
+          ? '#fecaca'
+          : '#f1f5f9'
+  const hitPad = Math.min(0.024, height * 0.28)
+  // visionOS HIG: ensure generous minimum spatial hit target (~60pt angular equivalent)
+  const hitW = Math.max(0.082, width + hitPad)
+  const hitH = Math.max(0.068, height + hitPad)
+  const scale = reducedMotion ? 1 : pressed ? 0.96 : hovered ? 1.05 : 1
+
+  useFrame(() => {
+    const bar = dwellBarRef.current
+    if (!bar) return
+    const p = dwellProgressRef.current
+    bar.visible = p > 0.01
+    if (bar.visible) {
+      bar.scale.x = Math.max(0.001, p)
+      bar.position.x = -((width - 0.02) * (1 - p)) * 0.5
+    }
+  })
+
+  return (
+    <group position={position} scale={scale}>
+      <RoundedBox
+        args={[width + (highContrast ? 0.014 : 0.008), height + (highContrast ? 0.014 : 0.008), 0.001]}
+        radius={height * 0.45}
+        smoothness={4}
+        position={[0, 0, -0.0004]}
+        raycast={NO_RAYCAST}
+      >
+        <meshBasicMaterial color={border} transparent={!highContrast} opacity={highContrast ? 1 : active ? 0.95 : hovered ? 0.85 : 0.28} />
+      </RoundedBox>
+      <RoundedBox args={[width, height, 0.0015]} radius={height * 0.44} smoothness={4} position={[0, 0, 0.0009]} raycast={NO_RAYCAST}>
+        <meshBasicMaterial color={bg} transparent={!highContrast} opacity={highContrast ? 1 : active ? 0.98 : 0.94} />
+      </RoundedBox>
+      <Text
+        position={[0, 0, 0.008]}
+        fontSize={fontSize}
+        color={textColor}
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={width - 0.02}
+        overflowWrap="normal"
+        whiteSpace="nowrap"
+        clipRect={[-(width - 0.016) / 2, -height / 2, (width - 0.016) / 2, height / 2]}
+        raycast={NO_RAYCAST}
+      >
+        {label}
+      </Text>
+      {/* Non-color active state indicator bar (Apple HIG: Differentiate Without Color) */}
+      {active && (
+        <mesh position={[0, -height * 0.36, 0.009]} raycast={NO_RAYCAST}>
+          <planeGeometry args={[Math.max(0.018, Math.min(width * 0.42, 0.1)), Math.max(0.0035, height * 0.065)]} />
+          <meshBasicMaterial color={highContrast ? '#000000' : '#09121d'} depthWrite={false} />
+        </mesh>
+      )}
+      {/* Gaze dwell progress bar along pill bottom edge */}
+      <mesh ref={dwellBarRef} position={[0, -height * 0.38, 0.01]} visible={false} raycast={NO_RAYCAST}>
+        <planeGeometry args={[Math.max(0.02, width - 0.02), Math.max(0.005, height * 0.09)]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} transparent opacity={0.95} depthWrite={false} />
+      </mesh>
+      {/* Invisible oversized front hit plane so <Text> never intercepts VR rays */}
+      <mesh position={[0, 0, 0.015]} {...handlers}>
+        <planeGeometry args={[hitW, hitH]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Loads any WebP/PNG or rasterizes SVG into a crisp Three.js Texture for Spatial Panels */
+function useSpatialTexture(src: string | null) {
+  const [tex, setTex] = useState<THREE.Texture | null>(null)
+  const [aspect, setAspect] = useState(16 / 10)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+    if (!src) {
+      setTex(null)
+      return
+    }
+    let cancelled = false
+    let created: THREE.Texture | null = null
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onerror = () => {
+      if (!cancelled) setFailed(true)
+    }
+    img.onload = () => {
+      if (cancelled) return
+      const w = img.naturalWidth || 1600
+      const h = img.naturalHeight || 1000
+      setAspect(w / h)
+      if (src.endsWith('.svg')) {
+        const canvas = document.createElement('canvas')
+        canvas.width = 2048
+        canvas.height = Math.round(2048 * (h / w))
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.fillStyle = NAV_COLOR
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        }
+        created = new THREE.CanvasTexture(canvas)
+      } else {
+        created = new THREE.Texture(img)
+      }
+      created.colorSpace = THREE.SRGBColorSpace
+      created.minFilter = THREE.LinearFilter
+      created.magFilter = THREE.LinearFilter
+      created.needsUpdate = true
+      setTex(created)
+    }
+    img.src = src
+    return () => {
+      cancelled = true
+      created?.dispose()
+    }
+  }, [src])
+
+  return { tex, aspect, failed }
+}
+
+/** Faces the viewer's world-space eye position every frame (more reliable than Billboard with ArrayCamera + XROrigin rotation) */
+function HeadFacing({ position, children }: { position: [number, number, number]; children: React.ReactNode }) {
+  const ref = useRef<THREE.Group>(null)
+  useFrame(({ camera }) => {
+    if (!ref.current) return
+    camera.getWorldPosition(tmpHeadPos)
+    ref.current.lookAt(tmpHeadPos)
+  })
+  return (
+    <group ref={ref} position={position}>
+      {children}
+    </group>
+  )
+}
+
+/** 3D Spatial Hotspots for Reality, Virtual 3D, and Apartment 1PN+/2PN inside VR */
+function SpatialHotspots() {
+  const { mode, realitySceneId, virtualRoomId, apartmentRoomId, showHotspots, setVirtualRoomId, setApartmentRoomId, setRealitySceneId, setXrPanel, triggerSceneTransition } =
+    useAppStore(
+      useShallow((s) => ({
+        mode: s.mode,
+        realitySceneId: s.realitySceneId,
+        virtualRoomId: s.virtualRoomId,
+        apartmentRoomId: s.apartmentRoomId,
+        showHotspots: s.showHotspots,
+        setVirtualRoomId: s.setVirtualRoomId,
+        setApartmentRoomId: s.setApartmentRoomId,
+        setRealitySceneId: s.setRealitySceneId,
+        setXrPanel: s.setXrPanel,
+        triggerSceneTransition: s.triggerSceneTransition,
+      }))
+    )
+  const rootRef = useRef<THREE.Group>(null)
+
+  // Center hotspots on the viewer's actual eye position (e.g. y ≈ 1.6m standing / 1.2m seated in local-floor WebXR)
+  // so every marker sits at the exact (yaw, pitch) angle in the 360° panorama with zero parallax error.
+  useFrame(({ camera }) => {
+    if (!rootRef.current) return
+    camera.getWorldPosition(tmpHeadPos)
+    rootRef.current.position.copy(tmpHeadPos)
+  })
+
+  const visibleRealityHotspots = useMemo(() => {
+    if (mode !== 'reality') return []
+    const scene = realityScenes.find((s) => s.id === realitySceneId) || realityScenes[0]
+    // Sort by priority: scene jumps -> Metro stations -> highlighted -> standard landmarks
+    const sorted = [...scene.hotspots].sort((a, b) => {
+      const score = (h: (typeof scene.hotspots)[number]) =>
+        h.targetSceneId ? 4 : /ga\s+(an phú|s12)/i.test(h.title) ? 3 : h.textColor ? 2 : 1
+      return score(b) - score(a)
+    })
+    const placed: { yaw: number; pitch: number }[] = []
+    return sorted.filter((h) => {
+      const v = new THREE.Vector3(...h.position).normalize()
+      const yaw = THREE.MathUtils.radToDeg(Math.atan2(v.x, -v.z))
+      const pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(v.y, -1, 1)))
+      const isVip = Boolean(h.targetSceneId) || /ga\s+(an phú|s12)/i.test(h.title)
+      if (!isVip) {
+        const collides = placed.some((p) => {
+          let dy = Math.abs(yaw - p.yaw)
+          if (dy > 180) dy = 360 - dy
+          return dy < 15 && Math.abs(pitch - p.pitch) < 6
+        })
+        if (collides) return false
+      }
+      placed.push({ yaw, pitch })
+      return true
+    })
+  }, [mode, realitySceneId])
+
+  if (!showHotspots) return null
+
+  if (mode === 'reality') {
+    return (
+      <group ref={rootRef} name="xr-reality-hotspots">
+        {visibleRealityHotspots.map((h) => {
+          const v = new THREE.Vector3(...h.position).normalize().multiplyScalar(22)
+          const isMetro = /ga\s+(an phú|s12)/i.test(h.title)
+          const pillW = Math.max(isMetro ? 3.8 : 2.6, Math.min(4.8, h.title.length * 0.135 + 1.05))
+          return (
+            <HeadFacing key={h.id} position={[v.x, v.y, v.z]}>
+              <SpatialPill
+                position={[0, 0, 0]}
+                width={pillW}
+                height={isMetro ? 0.82 : 0.62}
+                fontSize={isMetro ? 0.25 : 0.2}
+                label={isMetro ? `● ${h.title}` : h.title}
+                tone={isMetro ? 'cyan' : 'default'}
+                active={isMetro}
+                onClick={() => {
+                  if (h.targetSceneId) setRealitySceneId(h.targetSceneId)
+                  else if (isMetro) setXrPanel('blueprint')
+                }}
+              />
+            </HeadFacing>
+          )
+        })}
+      </group>
+    )
+  }
+
+  const room = ROOM_BY_ID[mode === 'virtual' ? virtualRoomId : apartmentRoomId]
+  if (!room) return null
+
+  return (
+    <group ref={rootRef} name="xr-room-hotspots">
+      {room.hotspots.map((h) => {
+        const [x, y, z] = yawPitchToVec3(h.yaw, h.pitch, 4.6)
+        const target = ROOM_BY_ID[h.targetRoomId]
+        return (
+          <HeadFacing key={h.id} position={[x, y, z]}>
+            <SpatialNavNode
+              label={h.label}
+              onHover={() => {
+                if (target) prefetchCubemap(target.basePath, undefined, true)
+              }}
+              onClick={() => {
+                if (!target) return
+                triggerSceneTransition({
+                  label: target.name,
+                  preload: () => loadCubemapTier(target.basePath, 'preview'),
+                  onMidpoint: () => {
+                    if (target.group === 'virtual') setVirtualRoomId(target.id as typeof virtualRoomId)
+                    else setApartmentRoomId(target.id)
+                  },
+                })
+              }}
+            />
+          </HeadFacing>
+        )
+      })}
+    </group>
+  )
+}
+
+function SpatialNavNode({
+  label,
+  onClick,
+  onHover,
+}: {
+  label: string
+  onClick: () => void
+  onHover: () => void
+}) {
+  const { hovered, pressed, dwellProgressRef, handlers } = useXrInteract({
+    onActivate: onClick,
+    onHover,
+    soundPitch: 860,
+  })
+  const { highContrast, reducedMotion } = useAppStore(
+    useShallow((s) => ({ highContrast: s.highContrast, reducedMotion: s.reducedMotion }))
+  )
+  const ringRef = useRef<THREE.Mesh>(null)
+  const dwellMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: DWELL_VERT,
+        fragmentShader: DWELL_FRAG,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uProgress: { value: 0 },
+          uInner: { value: 0.72 },
+          uOuter: { value: 0.96 },
+          uColor: { value: new THREE.Color(GOLD_BRIGHT) },
+        },
+      }),
+    []
+  )
+  useEffect(() => () => dwellMat.dispose(), [dwellMat])
+
+  useFrame(({ clock }) => {
+    if (ringRef.current) {
+      if (reducedMotion) {
+        ringRef.current.scale.setScalar(hovered ? 1.12 : 1)
+      } else {
+        const pulse = 1 + Math.sin(clock.elapsedTime * 3.0) * 0.14
+        ringRef.current.scale.setScalar(hovered ? 1.24 : pulse)
+      }
+    }
+    dwellMat.uniforms.uProgress.value = dwellProgressRef.current
+  })
+
+  const labelW = Math.max(0.84, label.length * 0.082 + 0.3)
+  const labelH = 0.22
+  const nodeScale = reducedMotion ? 1 : pressed ? 0.94 : hovered ? 1.14 : 1
+
+  return (
+    <group scale={nodeScale}>
+      {/* Pulsing gold outer ring */}
+      <mesh ref={ringRef} position={[0, 0, -0.008]} renderOrder={50} raycast={NO_RAYCAST}>
+        <ringGeometry args={[0.18, 0.23, 32]} />
+        <meshBasicMaterial color={GOLD_BRIGHT} transparent opacity={hovered ? 0.95 : 0.62} depthWrite={false} />
+      </mesh>
+      {/* Gaze dwell circular progress ring (fills smoothly over 1.05s) */}
+      <mesh position={[0, 0, 0.012]} material={dwellMat} renderOrder={52} raycast={NO_RAYCAST}>
+        <planeGeometry args={[0.66, 0.66]} />
+      </mesh>
+      {/* Core waypoint disc */}
+      <mesh renderOrder={51} raycast={NO_RAYCAST}>
+        <circleGeometry args={[0.17, 32]} />
+        <meshBasicMaterial color={hovered ? GOLD_BRIGHT : '#d4ae6f'} transparent opacity={0.95} depthWrite={false} />
+      </mesh>
+      {/* Upward chevron */}
+      <Text position={[0, 0.006, 0.015]} fontSize={0.145} color="#060d16" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+        ▲
+      </Text>
+      {/* Floating label pill */}
+      <group position={[0, 0.38, 0]}>
+        <RoundedBox args={[labelW + (highContrast ? 0.036 : 0.02), labelH + (highContrast ? 0.036 : 0.02), 0.003]} radius={0.1} smoothness={4} position={[0, 0, -0.002]} raycast={NO_RAYCAST}>
+          <meshBasicMaterial color={highContrast ? '#ffffff' : hovered ? GOLD_BRIGHT : '#ffffff'} transparent={!highContrast} opacity={highContrast ? 1 : hovered ? 0.95 : 0.32} depthWrite={false} />
+        </RoundedBox>
+        <RoundedBox args={[labelW, labelH, 0.005]} radius={0.09} smoothness={4} position={[0, 0, 0.001]} raycast={NO_RAYCAST}>
+          <meshBasicMaterial color={highContrast ? '#040a12' : hovered ? '#10243a' : '#09121d'} transparent={!highContrast} opacity={highContrast ? 1 : 0.94} depthWrite={false} />
+        </RoundedBox>
+        <Text position={[0, 0, 0.012]} fontSize={0.1} color={highContrast ? '#ffffff' : hovered ? GOLD_BRIGHT : '#f8fafc'} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+          {label}
+        </Text>
+      </group>
+      {/* Generous invisible front hit targets covering both the waypoint disc and the label pill */}
+      <mesh position={[0, 0, 0.035]} {...handlers}>
+        <circleGeometry args={[0.46, 24]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0.38, 0.035]} {...handlers}>
+        <planeGeometry args={[labelW + 0.16, labelH + 0.16]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Floating visionOS-style glass panel for Gallery, Overview, Floorplan, Map & Blueprint inside VR */
+function SpatialFloatingPanel() {
+  const {
+    xrMode,
+    xrPanel,
+    setXrPanel,
+    highContrast,
+    reducedMotion,
+    setHighContrastOverride,
+    setReducedMotionOverride,
+    announce,
+  } = useAppStore(
+    useShallow((s) => ({
+      xrMode: s.xrMode,
+      xrPanel: s.xrPanel,
+      setXrPanel: s.setXrPanel,
+      highContrast: s.highContrast,
+      reducedMotion: s.reducedMotion,
+      setHighContrastOverride: s.setHighContrastOverride,
+      setReducedMotionOverride: s.setReducedMotionOverride,
+      announce: s.announce,
+    }))
+  )
+  const [cat, setCat] = useState<GalleryCat>('phoi_canh')
+  const [imgIdx, setImgIdx] = useState(0)
+  const [floorIdx, setFloorIdx] = useState(0)
+
+  const galleryNums = galleryManifest[cat] || []
+  const safeImgIdx = galleryNums.length ? ((imgIdx % galleryNums.length) + galleryNums.length) % galleryNums.length : 0
+
+  const imageSrc =
+    xrPanel === 'gallery' && galleryNums[safeImgIdx] !== undefined
+      ? `/images/gallery/${cat}/${galleryNums[safeImgIdx]}.webp`
+      : xrPanel === 'floorplan'
+        ? FLOORPLAN_TABS[floorIdx]?.src || null
+        : xrPanel === 'map'
+          ? '/images/location-map.svg'
+          : xrPanel === 'blueprint'
+            ? '/blueprint/ha-tang.webp'
+            : null
+
+  const { tex, aspect, failed } = useSpatialTexture(imageSrc)
+
+  if (!xrPanel) return null
+
+  const PW = 2.15
+  const PH = 1.32
+  const maxImgW = PW - 0.18
+  const maxImgH = xrPanel === 'gallery' || xrPanel === 'floorplan' ? PH - 0.34 : PH - 0.22
+  const imgW = Math.min(maxImgW, maxImgH * aspect)
+  const imgH = imgW / aspect
+
+  const title =
+    xrPanel === 'overview'
+      ? 'Tổng quan dự án Fenica'
+      : xrPanel === 'gallery'
+        ? `Thư viện hình ảnh (${String(safeImgIdx + 1).padStart(2, '0')} / ${String(galleryNums.length).padStart(2, '0')})`
+        : xrPanel === 'floorplan'
+          ? 'Mặt bằng điển hình'
+          : xrPanel === 'map'
+            ? 'Sơ đồ vị trí kết nối'
+            : 'Hạ tầng & Quy hoạch Metro số 1'
+
+  const isAr = xrMode === 'ar'
+  const panelPos: [number, number, number] = isAr ? [0, 0.56, -2.05] : [0, 0.14, -2.0]
+
+  return (
+    <group position={panelPos}>
+      {/* Outer gold glow border */}
+      <RoundedBox args={[PW + (highContrast ? 0.028 : 0.02), PH + (highContrast ? 0.028 : 0.02), 0.01]} radius={0.075} smoothness={4} position={[0, 0, -0.008]} raycast={NO_RAYCAST}>
+        <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.45} />
+      </RoundedBox>
+      {/* Frosted dark-navy glass (absorbs pointer events so rays never click through onto hotspots behind the panel) */}
+      <RoundedBox
+        args={[PW, PH, 0.016]}
+        radius={0.07}
+        smoothness={4}
+        onPointerOver={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <meshBasicMaterial color={highContrast ? '#040a12' : '#07101b'} transparent={!highContrast} opacity={highContrast ? 1 : 0.95} />
+      </RoundedBox>
+
+      {/* Header */}
+      <Text position={[-PW / 2 + 0.1, PH / 2 - 0.085, 0.015]} fontSize={0.052} color={GOLD_BRIGHT} anchorX="left" anchorY="middle" raycast={NO_RAYCAST}>
+        {title}
+      </Text>
+      <SpatialPill
+        position={[PW / 2 - 0.11, PH / 2 - 0.085, 0.015]}
+        width={0.12}
+        height={0.075}
+        fontSize={0.036}
+        label="✕"
+        tone="danger"
+        onClick={() => {
+          setXrPanel(null)
+          announce('Đã đóng bảng thông tin')
+        }}
+      />
+
+      {/* Category tabs for Gallery */}
+      {xrPanel === 'gallery' && (
+        <group position={[0, PH / 2 - 0.19, 0.015]}>
+          {GALLERY_TABS.map((t, i) => (
+            <SpatialPill
+              key={t.id}
+              position={[(i - (GALLERY_TABS.length - 1) / 2) * 0.3, 0, 0]}
+              width={0.27}
+              height={0.062}
+              fontSize={0.024}
+              label={`${t.label} (${galleryManifest[t.id]?.length || 0})`}
+              active={cat === t.id}
+              onClick={() => {
+                setCat(t.id)
+                setImgIdx(0)
+              }}
+            />
+          ))}
+        </group>
+      )}
+
+      {/* Floor tabs for Floorplan */}
+      {xrPanel === 'floorplan' && (
+        <group position={[0, PH / 2 - 0.19, 0.015]}>
+          {FLOORPLAN_TABS.map((t, i) => (
+            <SpatialPill
+              key={t.id}
+              position={[(i - (FLOORPLAN_TABS.length - 1) / 2) * 0.34, 0, 0]}
+              width={0.31}
+              height={0.062}
+              fontSize={0.024}
+              label={t.label}
+              active={floorIdx === i}
+              onClick={() => setFloorIdx(i)}
+            />
+          ))}
+        </group>
+      )}
+
+      {/* Overview specs */}
+      {xrPanel === 'overview' && (
+        <group position={[0, -0.02, 0.016]}>
+          {[
+            ['Tên dự án', 'FENICA — Căn hộ TOD Metro số 1'],
+            ['Vị trí', 'Đường Trần Quang Diệu, P. Tân Đông Hiệp, TP. Hồ Chí Minh'],
+            ['Quy mô đất', '5.537 m² • 2 tháp cao 22 tầng • 579 căn hộ'],
+            ['Loại hình', 'Căn hộ 1PN+ (43–50 m²) & 2PN (60–66 m²)'],
+            ['Kết nối TOD', 'Ga An Phú (S11): 4 phút • Ga S12: 5 phút • KDL Hố Lang: 2 phút'],
+            ['Tiện ích', 'Hồ bơi Resort, BBQ, Kid Zone, Thư viện, Nhà trẻ, Phố Shophouse'],
+          ].map(([k, v], i) => (
+            <group key={k} position={[0, 0.39 - i * 0.132, 0]}>
+              <RoundedBox args={[PW - 0.2, 0.102, 0.006]} radius={0.026} smoothness={4} raycast={NO_RAYCAST}>
+                <meshBasicMaterial color={highContrast ? '#0b1624' : '#0d1c2d'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
+              </RoundedBox>
+              <Text position={[-(PW - 0.28) / 2, 0, 0.01]} fontSize={0.036} color={highContrast ? GOLD_BRIGHT : GOLD} anchorX="left" anchorY="middle" raycast={NO_RAYCAST}>
+                {k}
+              </Text>
+              <Text position={[-0.36, 0, 0.01]} fontSize={0.039} color={highContrast ? '#ffffff' : '#f8fafc'} anchorX="left" anchorY="middle" maxWidth={1.28} raycast={NO_RAYCAST}>
+                {v}
+              </Text>
+            </group>
+          ))}
+          {/* In-session Accessibility quick toggles (Apple HIG: Increase Contrast / Reduce Motion) */}
+          <group position={[0, -0.46, 0.004]}>
+            <SpatialPill
+              position={[-0.24, 0, 0]}
+              width={0.44}
+              height={0.072}
+              fontSize={0.026}
+              label={`Tương phản cao: ${highContrast ? 'Bật' : 'Tắt'}`}
+              active={highContrast}
+              onClick={() => {
+                const next = !highContrast
+                setHighContrastOverride(next)
+                announce(next ? 'Đã bật chế độ tương phản cao' : 'Đã tắt chế độ tương phản cao')
+              }}
+            />
+            <SpatialPill
+              position={[0.24, 0, 0]}
+              width={0.44}
+              height={0.072}
+              fontSize={0.026}
+              label={`Giảm chuyển động: ${reducedMotion ? 'Bật' : 'Tắt'}`}
+              active={reducedMotion}
+              onClick={() => {
+                const next = !reducedMotion
+                setReducedMotionOverride(next)
+                announce(next ? 'Đã bật giảm chuyển động' : 'Đã tắt giảm chuyển động')
+              }}
+            />
+          </group>
+        </group>
+      )}
+
+      {/* Image display for Gallery / Floorplan / Map / Blueprint */}
+      {imageSrc && (
+        <group position={[0, xrPanel === 'gallery' || xrPanel === 'floorplan' ? -0.11 : -0.05, 0.015]}>
+          {tex ? (
+            <mesh raycast={NO_RAYCAST}>
+              <planeGeometry args={[imgW, imgH]} />
+              <meshBasicMaterial map={tex} toneMapped={false} />
+            </mesh>
+          ) : (
+            <Text fontSize={0.04} color={failed ? '#fca5a5' : highContrast ? '#ffffff' : '#94a3b8'} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+              {failed ? 'Không thể tải hình ảnh' : 'Đang tải hình ảnh...'}
+            </Text>
+          )}
+          {xrPanel === 'gallery' && (
+            <>
+              <SpatialPill
+                position={[-PW / 2 + 0.12, 0, 0.02]}
+                width={0.12}
+                height={0.12}
+                fontSize={0.05}
+                label="‹"
+                onClick={() => setImgIdx((n) => n - 1)}
+              />
+              <SpatialPill
+                position={[PW / 2 - 0.12, 0, 0.02]}
+                width={0.12}
+                height={0.12}
+                fontSize={0.05}
+                label="›"
+                onClick={() => setImgIdx((n) => n + 1)}
+              />
+            </>
+          )}
+        </group>
+      )}
+    </group>
+  )
+}
+
+/** AR Tabletop Scale Model of the Fenica twin towers */
+function ArTabletopModelInner({
+  spin,
+  scaleMult,
+  targetYaw,
+}: {
+  spin: boolean
+  scaleMult: number
+  targetYaw: number
+}) {
+  const gl = useThree((s) => s.gl)
+  const reducedMotion = useAppStore((s) => s.reducedMotion)
+  const gltf = useGLTF('/models/project.glb', false, false, (loader) => {
+    loader.setMeshoptDecoder(MeshoptDecoder)
+  })
+  const groupRef = useRef<THREE.Group>(null)
+  const spinYawRef = useRef(0)
+  const smoothManualRef = useRef(targetYaw)
+
+  const { centeredScale, centerOffset } = useMemo(() => {
+    configureBuildingGltf(gltf.scene, gl)
+    const box = new THREE.Box3().setFromObject(gltf.scene)
+    const size = new THREE.Vector3()
+    const center = new THREE.Vector3()
+    box.getSize(size)
+    box.getCenter(center)
+    const maxDim = Math.max(size.x, size.y, size.z) || 1
+    const s = 0.68 / maxDim
+    return {
+      centeredScale: s,
+      centerOffset: new THREE.Vector3(-center.x * s, -box.min.y * s, -center.z * s),
+    }
+  }, [gltf.scene, gl])
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05)
+    if (spin) {
+      spinYawRef.current += dt * 0.35
+    }
+    if (reducedMotion) {
+      smoothManualRef.current = targetYaw
+    } else {
+      smoothManualRef.current = THREE.MathUtils.lerp(smoothManualRef.current, targetYaw, 1 - Math.exp(-10 * dt))
+    }
+    if (groupRef.current) {
+      groupRef.current.rotation.y = spinYawRef.current + smoothManualRef.current
+    }
+  })
+
+  return (
+    <group ref={groupRef} scale={scaleMult}>
+      <group scale={centeredScale} position={centerOffset}>
+        <primitive object={gltf.scene} />
+      </group>
+    </group>
+  )
+}
+
+function useContactShadowTexture() {
+  const tex = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const grad = ctx.createRadialGradient(128, 128, 24, 128, 128, 128)
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.52)')
+      grad.addColorStop(0.62, 'rgba(0, 0, 0, 0.24)')
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, 256, 256)
+    }
+    const t = new THREE.CanvasTexture(canvas)
+    t.needsUpdate = true
+    return t
+  }, [])
+  useEffect(() => () => tex.dispose(), [tex])
+  return tex
+}
+
+function ArTabletopShowcase() {
+  const { reducedMotion, highContrast, announce } = useAppStore(
+    useShallow((s) => ({ reducedMotion: s.reducedMotion, highContrast: s.highContrast, announce: s.announce }))
+  )
+  const [spin, setSpin] = useState(() => !reducedMotion)
+  const [scaleMult, setScaleMult] = useState(1)
+  const [manualYaw, setManualYaw] = useState(0)
+  const [showCoaching, setShowCoaching] = useState(true)
+  const shadowTex = useContactShadowTexture()
+
+  // Pause automatic spin if the user turns on Reduce Motion mid-session
+  useEffect(() => {
+    if (reducedMotion) setSpin(false)
+  }, [reducedMotion])
+
+  // Brief Apple HIG AR onboarding hint — auto-dismisses after 6s or first control interaction
+  useEffect(() => {
+    if (!showCoaching) return
+    const timer = window.setTimeout(() => setShowCoaching(false), 6000)
+    return () => window.clearTimeout(timer)
+  }, [showCoaching])
+
+  const stepRotate = (deltaDeg: number) => {
+    setShowCoaching(false)
+    setSpin(false)
+    setManualYaw((y) => y + THREE.MathUtils.degToRad(deltaDeg))
+    announce(`Đã xoay sa bàn ${deltaDeg > 0 ? 'phải' : 'trái'} ${Math.abs(deltaDeg)} độ`)
+  }
+
+  return (
+    <group position={[0, -0.26, -1.25]}>
+      <hemisphereLight args={['#c8e4ff', '#cbb494', 1.4]} />
+      <directionalLight position={[3, 5, 3]} intensity={2.2} color="#fff6e8" />
+      <directionalLight position={[-3, 2, -2]} intensity={0.7} color="#b5d6ff" />
+      {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
+      <mesh position={[0, -0.032, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
+        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
+      </mesh>
+      {/* Holographic gold-rimmed turntable plinth */}
+      <mesh position={[0, -0.015, 0]} raycast={NO_RAYCAST}>
+        <cylinderGeometry args={[0.4 * scaleMult, 0.43 * scaleMult, 0.03, 48]} />
+        <meshBasicMaterial color={highContrast ? '#040a12' : '#09121d'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
+      </mesh>
+      <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <ringGeometry args={[0.38 * scaleMult, 0.405 * scaleMult, 48]} />
+        <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.85} />
+      </mesh>
+      <Suspense
+        fallback={
+          <group position={[0, 0.16, 0]}>
+            <RoundedBox args={[0.52, 0.08, 0.01]} radius={0.035} smoothness={4} raycast={NO_RAYCAST}>
+              <meshBasicMaterial color="#071220" transparent opacity={0.94} />
+            </RoundedBox>
+            <Text position={[0, 0, 0.01]} fontSize={0.026} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+              Đang tải sa bàn 3D...
+            </Text>
+          </group>
+        }
+      >
+        <ArTabletopModelInner spin={spin} scaleMult={scaleMult} targetYaw={manualYaw} />
+      </Suspense>
+      {/* Brief AR coaching pill above the tabletop ornament */}
+      {showCoaching && (
+        <group position={[0, -0.055, 0.42]} rotation={[-0.35, 0, 0]}>
+          <RoundedBox args={[0.88, 0.048, 0.006]} radius={0.022} smoothness={4} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={highContrast ? '#040a12' : '#071220'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
+          </RoundedBox>
+          <Text position={[0, 0, 0.008]} fontSize={0.02} color={highContrast ? '#ffffff' : GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            Chọn nút bên dưới để xoay góc nhìn hoặc phóng to sa bàn
+          </Text>
+        </group>
+      )}
+      {/* visionOS-style Ornament tray holding tabletop controls (preserves exact -0.24 / 0 / +0.24 hit centers) */}
+      <group position={[0, -0.14, 0.44]} rotation={[-0.45, 0, 0]}>
+        <RoundedBox
+          args={[1.06, 0.09, 0.008]}
+          radius={0.04}
+          smoothness={4}
+          position={[0, 0, -0.008]}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <meshBasicMaterial color={highContrast ? '#040a12' : '#060e18'} transparent={!highContrast} opacity={highContrast ? 1 : 0.92} />
+        </RoundedBox>
+        <RoundedBox args={[1.074, 0.104, 0.004]} radius={0.044} smoothness={4} position={[0, 0, -0.012]} raycast={NO_RAYCAST}>
+          <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.35} />
+        </RoundedBox>
+        <SpatialPill position={[-0.43, 0, 0]} width={0.135} height={0.058} fontSize={0.019} label="‹ 45°" onClick={() => stepRotate(-45)} />
+        <SpatialPill
+          position={[-0.24, 0, 0]}
+          width={0.2}
+          height={0.058}
+          fontSize={0.02}
+          label={spin ? 'Dừng xoay' : 'Xoay 360°'}
+          active={spin}
+          onClick={() => {
+            setShowCoaching(false)
+            setSpin((v) => {
+              const next = !v
+              announce(next ? 'Đang tự động xoay sa bàn' : 'Đã dừng xoay sa bàn')
+              return next
+            })
+          }}
+        />
+        <SpatialPill
+          position={[0, 0, 0]}
+          width={0.18}
+          height={0.058}
+          fontSize={0.02}
+          label={`Tỉ lệ ${scaleMult}×`}
+          onClick={() => {
+            setShowCoaching(false)
+            setScaleMult((s) => {
+              const next = s === 1 ? 1.4 : s === 1.4 ? 0.7 : 1
+              announce(`Đã đặt tỉ lệ sa bàn ${next} lần`)
+              return next
+            })
+          }}
+        />
+        <SpatialPill
+          position={[0.24, 0, 0]}
+          width={0.2}
+          height={0.058}
+          fontSize={0.02}
+          label="Đặt lại"
+          onClick={() => {
+            setShowCoaching(false)
+            setScaleMult(1)
+            setManualYaw(0)
+            setSpin(!reducedMotion)
+            announce('Đã đặt lại vị trí và tỉ lệ sa bàn')
+          }}
+        />
+        <SpatialPill position={[0.43, 0, 0]} width={0.135} height={0.058} fontSize={0.019} label="45° ›" onClick={() => stepRotate(45)} />
+      </group>
+    </group>
+  )
+}
+
+/** Waist-level Spatial Floating Dock (visionOS glassmorphism style) */
+function SpatialFloatingDock() {
+  const {
+    mode,
+    setMode,
+    realitySceneId,
+    setRealitySceneId,
+    virtualRoomId,
+    setVirtualRoomId,
+    apartmentRoomId,
+    setApartmentRoomId,
+    xrMode,
+    xrPanel,
+    setXrPanel,
+    xrDockOpen,
+    toggleXrDock,
+    highContrast,
+    announce,
+    triggerSceneTransition,
+  } = useAppStore(
+    useShallow((s) => ({
+      mode: s.mode,
+      setMode: s.setMode,
+      realitySceneId: s.realitySceneId,
+      setRealitySceneId: s.setRealitySceneId,
+      virtualRoomId: s.virtualRoomId,
+      setVirtualRoomId: s.setVirtualRoomId,
+      apartmentRoomId: s.apartmentRoomId,
+      setApartmentRoomId: s.setApartmentRoomId,
+      xrMode: s.xrMode,
+      xrPanel: s.xrPanel,
+      setXrPanel: s.setXrPanel,
+      xrDockOpen: s.xrDockOpen,
+      toggleXrDock: s.toggleXrDock,
+      highContrast: s.highContrast,
+      announce: s.announce,
+      triggerSceneTransition: s.triggerSceneTransition,
+    }))
+  )
+
+  const [roomPage, setRoomPage] = useState(0)
+  const rooms: CubemapRoom[] =
+    mode === 'virtual'
+      ? VIRTUAL_ROOMS
+      : mode === 'apartment-1pn'
+        ? APARTMENT_1PN_ROOMS
+        : mode === 'apartment-2pn'
+          ? APARTMENT_2PN_ROOMS
+          : []
+  const pageSize = 5
+  const totalPages = Math.max(1, Math.ceil(rooms.length / pageSize))
+  const safePage = Math.min(roomPage, totalPages - 1)
+  const pageRooms = rooms.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const activeRoomId = mode === 'virtual' ? virtualRoomId : apartmentRoomId
+  const activeRoomIdx = rooms.findIndex((r) => r.id === activeRoomId)
+  const activeRoom = activeRoomIdx >= 0 ? rooms[activeRoomIdx] : null
+
+  // Auto-flip pagination when moving to a room on another page via a 3D hotspot
+  useEffect(() => {
+    if (activeRoomIdx >= 0) {
+      const targetPage = Math.floor(activeRoomIdx / pageSize)
+      setRoomPage((prev) => (prev === targetPage ? prev : targetPage))
+    }
+  }, [activeRoomIdx])
+
+  const jumpToRoom = (r: CubemapRoom) => {
+    if (r.id === activeRoomId) return
+    triggerSceneTransition({
+      label: r.name,
+      preload: () => loadCubemapTier(r.basePath, 'preview'),
+      onMidpoint: () => {
+        if (r.group === 'virtual') setVirtualRoomId(r.id as typeof virtualRoomId)
+        else setApartmentRoomId(r.id)
+      },
+    })
+  }
+
+  const getModeTargetBase = (targetMode: AppMode): { kind: 'equirect' | 'cubemap'; base: string } | null => {
+    if (targetMode === 'reality') {
+      const scene = (realityScenes.find((s) => s.id === realitySceneId) || realityScenes[0]) as
+        | (RealityScene & { imageBase?: string })
+        | undefined
+      return scene?.imageBase ? { kind: 'equirect', base: scene.imageBase } : null
+    }
+    const id =
+      targetMode === 'virtual'
+        ? virtualRoomId
+        : targetMode === 'apartment-1pn'
+          ? apartmentRoomId.startsWith('c1-')
+            ? apartmentRoomId
+            : 'c1-1'
+          : apartmentRoomId.startsWith('c2-')
+            ? apartmentRoomId
+            : 'c2-1'
+    const r = ROOM_BY_ID[id]
+    return r ? { kind: 'cubemap', base: r.basePath } : null
+  }
+
+  const prefetchMode = (targetMode: AppMode) => {
+    if (targetMode === mode) return
+    const info = getModeTargetBase(targetMode)
+    if (!info) return
+    if (info.kind === 'equirect') prefetchEquirect(info.base, true)
+    else prefetchCubemap(info.base, undefined, true)
+  }
+
+  const switchMode = (targetMode: AppMode, route: string) => {
+    if (targetMode === mode) {
+      setXrPanel(null)
+      return
+    }
+    const info = getModeTargetBase(targetMode)
+    triggerSceneTransition({
+      preload: info
+        ? () => (info.kind === 'equirect' ? loadEquirectTier(info.base, 'preview') : loadCubemapTier(info.base, 'preview'))
+        : undefined,
+      onMidpoint: () => {
+        setRoomPage(0)
+        setXrPanel(null)
+        setMode(targetMode)
+        try {
+          window.history.replaceState(null, '', route)
+        } catch {
+          // Ignore restricted history API
+        }
+      },
+    })
+  }
+
+  const modeLabel =
+    mode === 'reality'
+      ? `THỰC TẾ • ${realitySceneId === 'scene-1' ? 'Toàn cảnh trên cao' : 'View tầng 22'}`
+      : mode === 'virtual'
+        ? `VIEW • ${activeRoomIdx + 1}/${rooms.length} — ${activeRoom?.name ?? ''}`
+        : mode === 'apartment-1pn'
+          ? `CĂN HỘ 1PN+ • ${activeRoomIdx + 1}/${rooms.length} — ${activeRoom?.name ?? ''}`
+          : `CĂN HỘ 2PN • ${activeRoomIdx + 1}/${rooms.length} — ${activeRoom?.name ?? ''}`
+
+  const isVr = xrMode === 'vr'
+  const captionLabel = isVr ? modeLabel : 'SA BÀN AR • FENICA'
+  const hasRooms = isVr && rooms.length > 0
+  const dockH = isVr ? 0.215 : 0.125
+  const collapseY = xrDockOpen ? (hasRooms ? 0.272 : isVr ? 0.19 : 0.098) : 0
+
+  return (
+    <group position={isVr ? [0, -0.78, -1.36] : [0, -0.74, -1.12]} rotation={[-0.48, 0, 0]} scale={isVr ? 0.86 : 0.78}>
+      {/* Collapse/expand arrow tab */}
+      <SpatialPill
+        position={[0, collapseY, 0]}
+        width={xrDockOpen ? 0.18 : 0.24}
+        height={0.052}
+        fontSize={0.022}
+        label={xrDockOpen ? '▼ Ẩn' : '▲ MENU'}
+        onClick={() => {
+          announce(xrDockOpen ? 'Đã ẩn thanh điều khiển XR' : 'Đã hiện thanh điều khiển XR')
+          toggleXrDock()
+        }}
+      />
+
+      {xrDockOpen && (
+        <>
+          {/* Current location caption badge (above dock in VR, below dock in AR so ▼ Ẩn clears the tabletop ornament) */}
+          <group position={[0, hasRooms ? 0.212 : isVr ? 0.138 : -0.092, 0]}>
+            <RoundedBox args={[Math.min(1.56, Math.max(0.62, captionLabel.length * 0.02 + 0.18)), 0.044, 0.006]} radius={0.02} smoothness={4} raycast={NO_RAYCAST}>
+              <meshBasicMaterial color={highContrast ? '#040a12' : '#071220'} transparent={!highContrast} opacity={highContrast ? 1 : 0.9} />
+            </RoundedBox>
+            <Text position={[0, 0, 0.008]} fontSize={0.021} color={highContrast ? '#ffffff' : GOLD_BRIGHT} anchorX="center" anchorY="middle" maxWidth={1.48} raycast={NO_RAYCAST}>
+              {captionLabel}
+            </Text>
+          </group>
+
+          {/* Spatial Room Strip for Virtual & Apartment modes */}
+          {hasRooms && (
+            <group position={[0, 0.148, 0]}>
+              {totalPages > 1 && (
+                <SpatialPill
+                  position={[-0.81, 0, 0]}
+                  width={0.09}
+                  height={0.06}
+                  fontSize={0.028}
+                  label="‹"
+                  onClick={() => setRoomPage((p) => (p - 1 + totalPages) % totalPages)}
+                />
+              )}
+              {pageRooms.map((r, i) => (
+                <SpatialPill
+                  key={r.id}
+                  position={[(i - (pageRooms.length - 1) / 2) * 0.295, 0, 0]}
+                  width={0.275}
+                  height={0.06}
+                  fontSize={0.022}
+                  label={r.shortName}
+                  active={r.id === activeRoomId}
+                  onHover={() => prefetchCubemap(r.basePath, undefined, true)}
+                  onClick={() => jumpToRoom(r)}
+                />
+              ))}
+              {totalPages > 1 && (
+                <SpatialPill
+                  position={[0.81, 0, 0]}
+                  width={0.09}
+                  height={0.06}
+                  fontSize={0.028}
+                  label="›"
+                  onClick={() => setRoomPage((p) => (p + 1) % totalPages)}
+                />
+              )}
+            </group>
+          )}
+
+          {/* Main dock backing (absorbs pointer events so rays never click through onto hotspots behind the dock) */}
+          <RoundedBox
+            args={[1.76, dockH, 0.012]}
+            radius={0.055}
+            smoothness={4}
+            position={[0, 0, -0.008]}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <meshBasicMaterial color={highContrast ? '#040a12' : '#060e18'} transparent={!highContrast} opacity={highContrast ? 1 : isVr ? 0.9 : 0.94} />
+          </RoundedBox>
+          <RoundedBox args={[1.776, dockH + 0.016, 0.006]} radius={0.058} smoothness={4} position={[0, 0, -0.014]} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.36} />
+          </RoundedBox>
+
+          {/* Primary Row (VR only): Large, unmistakable Reality / 3D / 1PN+ / 2PN mode switcher + quick elevation or prev/next room */}
+          {isVr && (
+            <group position={[0, 0.048, 0]}>
+              {MODE_BUTTONS.map((m, i) => (
+                <SpatialPill
+                  key={m.id}
+                  position={[-0.64 + i * 0.305, 0, 0]}
+                  width={0.285}
+                  height={0.078}
+                  fontSize={0.027}
+                  label={m.label}
+                  active={mode === m.id}
+                  onHover={() => prefetchMode(m.id)}
+                  onClick={() => switchMode(m.id, m.route)}
+                />
+              ))}
+              {mode === 'reality' ? (
+                <SpatialPill
+                  position={[0.62, 0, 0]}
+                  width={0.34}
+                  height={0.078}
+                  fontSize={0.026}
+                  label={realitySceneId === 'scene-1' ? '▲ View tầng 22' : '▼ Toàn cảnh'}
+                  tone="cyan"
+                  onClick={() => setRealitySceneId(realitySceneId === 'scene-1' ? 'scene-2' : 'scene-1')}
+                />
+              ) : (
+                <>
+                  <SpatialPill
+                    position={[0.52, 0, 0]}
+                    width={0.165}
+                    height={0.078}
+                    fontSize={0.026}
+                    label="‹ Trước"
+                    tone="cyan"
+                    onClick={() => {
+                      if (rooms.length === 0) return
+                      jumpToRoom(rooms[(activeRoomIdx - 1 + rooms.length) % rooms.length])
+                    }}
+                  />
+                  <SpatialPill
+                    position={[0.71, 0, 0]}
+                    width={0.165}
+                    height={0.078}
+                    fontSize={0.026}
+                    label="Tiếp ›"
+                    tone="cyan"
+                    onClick={() => {
+                      if (rooms.length === 0) return
+                      jumpToRoom(rooms[(activeRoomIdx + 1) % rooms.length])
+                    }}
+                  />
+                </>
+              )}
+            </group>
+          )}
+
+          {/* Secondary Row: 5 Info Panels + Exit XR (single centered row in AR mode) */}
+          <group position={[0, isVr ? -0.048 : 0, 0]}>
+            {PANEL_BUTTONS.map((p, i) => (
+              <SpatialPill
+                key={p.id}
+                position={[-0.665 + i * 0.27, 0, 0]}
+                width={0.25}
+                height={0.064}
+                fontSize={0.023}
+                label={p.label}
+                active={xrPanel === p.id}
+                onClick={() => {
+                  const next = xrPanel === p.id ? null : p.id
+                  setXrPanel(next)
+                  announce(next ? `Đã mở ${p.label}` : `Đã đóng ${p.label}`)
+                }}
+              />
+            ))}
+            <SpatialPill
+              position={[0.695, 0, 0]}
+              width={0.225}
+              height={0.064}
+              fontSize={0.023}
+              label={isVr ? 'Thoát VR' : 'Thoát AR'}
+              tone="danger"
+              onClick={() => void exitActiveXrSession()}
+            />
+          </group>
+        </>
+      )}
+    </group>
+  )
+}
+
+export function XrExperience() {
+  const { mode, xrMode, xrOriginYaw, xrPanel } = useAppStore(
+    useShallow((s) => ({ mode: s.mode, xrMode: s.xrMode, xrOriginYaw: s.xrOriginYaw, xrPanel: s.xrPanel }))
+  )
+  const hudRigRef = useRef<THREE.Group>(null)
+  const latchedEyeY = useRef<number | null>(null)
+  const targetYawRef = useRef(xrOriginYaw)
+  const currentYawRef = useRef(xrOriginYaw)
+
+  // Snap dock forward direction whenever XROrigin changes (entering a new room or 30° snap-turn)
+  useEffect(() => {
+    targetYawRef.current = xrOriginYaw
+  }, [xrOriginYaw])
+
+  // Keep waist-level dock, floating panels, and AR tabletop aligned to the user's eye height
+  // (e.g. ~1.6m standing, ~1.2m seated in local-floor WebXR) and gently recenter yaw only when
+  // the user physically turns >68° away and glances downward toward the dock (with no panel open).
+  useFrame(({ camera }, rawDelta) => {
+    const rig = hudRigRef.current
+    if (!rig) {
+      latchedEyeY.current = null
+      return
+    }
+    const dt = Math.min(rawDelta, 0.05)
+    camera.getWorldPosition(tmpHeadPos)
+    if (latchedEyeY.current === null) {
+      latchedEyeY.current = tmpHeadPos.y
+      currentYawRef.current = xrOriginYaw
+      targetYawRef.current = xrOriginYaw
+      rig.position.y = tmpHeadPos.y
+      rig.rotation.y = xrOriginYaw
+      return
+    }
+    if (Math.abs(tmpHeadPos.y - latchedEyeY.current) > 0.35) {
+      latchedEyeY.current = tmpHeadPos.y
+    }
+    const reducedMotion = useAppStore.getState().reducedMotion
+    if (reducedMotion) {
+      rig.position.y = latchedEyeY.current
+    } else {
+      rig.position.y = THREE.MathUtils.lerp(rig.position.y, latchedEyeY.current, 1 - Math.exp(-6 * dt))
+    }
+
+    if (xrMode === 'vr' && xrPanel === null) {
+      camera.getWorldDirection(tmpHeadDir)
+      const headPitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(tmpHeadDir.y, -1, 1)))
+      if (headPitchDeg < -10) {
+        // Local -Z rotated by yaw θ points to (-sin θ, 0, -cos θ), so θ = atan2(-dx, -dz)
+        const headYaw = Math.atan2(-tmpHeadDir.x, -tmpHeadDir.z)
+        const diff = Math.atan2(Math.sin(headYaw - targetYawRef.current), Math.cos(headYaw - targetYawRef.current))
+        if (Math.abs(diff) > THREE.MathUtils.degToRad(68)) {
+          targetYawRef.current = headYaw
+        }
+      }
+    }
+    const yawDiff = Math.atan2(
+      Math.sin(targetYawRef.current - currentYawRef.current),
+      Math.cos(targetYawRef.current - currentYawRef.current)
+    )
+    if (reducedMotion) {
+      currentYawRef.current = targetYawRef.current
+    } else {
+      currentYawRef.current += yawDiff * (1 - Math.exp(-14 * dt))
+    }
+    rig.rotation.y = currentYawRef.current
+  })
+
+  if (xrMode === 'none') return null
+
+  return (
+    <group name="fenica-xr-experience">
+      {/* Lightweight rig so PBR 3D controllers & hand meshes are properly lit in unlit Virtual/Apartment cubemap scenes */}
+      {xrMode === 'vr' && mode !== 'reality' && (
+        <>
+          <hemisphereLight args={['#e6f0ff', '#cbb99e', 1.55]} />
+          <directionalLight position={[2, 4, 2]} intensity={1.85} color="#fff7eb" />
+        </>
+      )}
+      {xrMode === 'vr' && <SpatialHotspots />}
+      <group ref={hudRigRef}>
+        {xrMode === 'ar' && <ArTabletopShowcase />}
+        <SpatialFloatingPanel />
+        <SpatialFloatingDock />
+      </group>
+    </group>
+  )
+}
