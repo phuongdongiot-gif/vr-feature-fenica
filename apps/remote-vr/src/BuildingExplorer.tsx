@@ -100,13 +100,11 @@ function planRectToStudio(rect: [number, number, number, number]) {
 }
 
 function StatusBadge({ status }: { status?: string }) {
-  if (!status) return null
+  if (!status || status === 'available') return null
   const cfg =
-    status === 'available'
-      ? { label: 'Còn căn', cls: 'bg-emerald-500/20 text-emerald-300 ring-emerald-400/40' }
-      : status === 'booking'
-        ? { label: 'Giữ chỗ', cls: 'bg-amber-500/20 text-amber-200 ring-amber-400/40' }
-        : { label: 'Đã bán', cls: 'bg-rose-500/20 text-rose-200 ring-rose-400/40' }
+    status === 'booking'
+      ? { label: 'Giữ chỗ', cls: 'bg-amber-500/20 text-amber-200 ring-amber-400/40' }
+      : { label: 'Đã bán', cls: 'bg-rose-500/20 text-rose-200 ring-rose-400/40' }
   return (
     <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-bold ring-1 ${cfg.cls}`}>
       {cfg.label}

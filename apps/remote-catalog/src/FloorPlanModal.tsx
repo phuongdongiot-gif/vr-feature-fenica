@@ -67,7 +67,6 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
   const [searchTier, setSearchTier] = useState<'all' | 'low' | 'mid' | 'high'>('all')
   const [searchBlock, setSearchBlock] = useState<'all' | 'A' | 'B'>('all')
   const [searchType, setSearchType] = useState<'all' | '1pn' | '1pn+' | '2pn' | '3pn'>('all')
-  const [searchOnlyAvailable, setSearchOnlyAvailable] = useState(false)
   const [layoutTab, setLayoutTab] = useState<'detail' | 'locator'>('detail')
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [hoveredCode, setHoveredCode] = useState<string | null>(null)
@@ -181,7 +180,6 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
       if (searchTier === 'low' && (item.floorIndex < 3 || item.floorIndex > 7)) return false
       if (searchTier === 'mid' && (item.floorIndex < 8 || item.floorIndex > 14)) return false
       if (searchTier === 'high' && item.floorIndex < 15) return false
-      if (searchOnlyAvailable && item.unit.status && item.unit.status !== 'available') return false
       if (tokens.length > 0) {
         const compactType = item.unit.type.replace(/\s+/g, '')
         const catKey = getUnitCategoryKey(item.unit.type)
@@ -192,7 +190,7 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
       }
       return true
     })
-  }, [viewMode, allBuildingUnits, searchQuery, searchBlock, searchType, searchTier, searchOnlyAvailable])
+  }, [viewMode, allBuildingUnits, searchQuery, searchBlock, searchType, searchTier])
 
   const savedUnitDetails = useMemo(() => {
     return savedUnits
@@ -326,16 +324,6 @@ export default function FloorPlanModal({ open, onClose }: { open: boolean; onClo
                       {tier.label}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => setSearchOnlyAvailable((v) => !v)}
-                    aria-pressed={searchOnlyAvailable}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
-                      searchOnlyAvailable ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50' : 'bg-white/5 text-slate-300 hover:bg-white/12'
-                    }`}
-                  >
-                    Chỉ còn căn
-                  </button>
                 </div>
               </div>
               <div className="flex items-center justify-between text-[11px] text-slate-300">

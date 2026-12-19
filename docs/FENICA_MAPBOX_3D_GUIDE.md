@@ -26,7 +26,7 @@
   - `lng: 106.747752`, `lat: 10.946695` (kéo rộng sát mép Đông đường Trần Quang Diệu và phủ kín dải đất chữ nhật quanh mốc `10.946937266607076, 106.74800818901127`).
   - `bearingDeg: 156°` (xoay ngược 180° đối diện `-24°`, song song sát mép đường chéo phía Bắc).
   - `rawToMeters: 0.1` (tỉ lệ `~115m × 46.5m`, cao `~79.8m`, nổi bật đúng quy mô song tháp sát mặt tiền Trần Quang Diệu).
-  - **Mô hình LOD riêng cho Mapbox (`project-map.glb`):** `36,767` tam giác / `8` draw call / `0` texture (`2.0 MB`, giảm `23×` số tam giác so với `project.glb` `842,526` tam giác) để lia/xoay/phóng mượt trên mọi thiết bị; chế độ xem tòa nhà 3D/cắt tầng vẫn giữ nguyên `project.glb` chi tiết cao.
+  - **Mô hình LOD riêng cho Mapbox (`project-map.glb`):** `121,027` tam giác lossless planar-dissolve (`52` primitive, `6.0 MB` nén `EXT_meshopt_compression` + `WEBP`, giảm `7×` tam giác so với `project.glb` `842,526` tam giác mà vẫn giữ nguyên `100%` hình khối vuông vức, UV và texture gốc).
 - **Cân chỉnh trực tiếp (Fine Calibration):** Bấm nút **tâm ngắm** (`Crosshair`) ở thanh công cụ góc trên trái bản đồ để dịch chuyển Đông/Tây (`±150m`), Bắc/Nam (`±150m`), xoay góc tòa nhà (`±90°`) và tỉ lệ khối nhà (`70%–140%`). Giá trị tự động lưu trong `localStorage` (`fenica_mapbox_site_cal_v4`).
 
 > **Lưu ý cấu hình Token Vercel (bắt buộc để tránh GitHub Secret Scanning):**

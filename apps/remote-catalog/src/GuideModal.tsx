@@ -91,7 +91,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Mở menu “Mặt bằng” → dùng các tab nhóm tầng hoặc chọn đúng số tầng muốn xem.',
       'Bấm “Tìm căn” → gõ mã căn hoặc loại căn (hỗ trợ cả gõ không dấu, không khoảng trắng như “2pn dong”, “b22.09”).',
-      'Lọc nhanh theo Tháp A/B, loại phòng (1PN, 1PN+, 2PN, 3PN), khoảng tầng và trạng thái còn căn.',
+      'Lọc nhanh theo Tháp A/B, loại phòng (1PN, 1PN+, 2PN, 3PN) và khoảng tầng.',
       'Bấm biểu tượng trái tim trên nhiều căn để lưu vào tab “So sánh (N)” (tự động lưu lại trong trình duyệt).',
     ],
     tips: [
