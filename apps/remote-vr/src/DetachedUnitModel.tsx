@@ -19,6 +19,8 @@ function UnitShellMesh({ url, onReady }: { url: string; onReady?: () => void }) 
         mesh.frustumCulled = false
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         mats.forEach((m) => {
+          // DoubleSide ensures mirrored unit slots (scale.x = -1) always shade cleanly on all WebGL/XR drivers
+          m.side = THREE.DoubleSide
           if (m instanceof THREE.MeshStandardMaterial) {
             m.metalness = Math.min(m.metalness, 0.35)
             m.needsUpdate = true
@@ -39,26 +41,26 @@ function UnitShellMesh({ url, onReady }: { url: string; onReady?: () => void }) 
 
 /**
  * Unfurnished 3D cutaway apartment shell pulled smoothly out next to the building,
- * optionally connected back to the selected unit slot on the sliced floor by a crisp gold architectural tether.
+ * oriented and mirrored 1:1 to match the selected unit's real position on the floor plan.
  */
 export function DetachedUnitShowcase({
   modelUrl,
   originPos,
   targetPos,
   targetScale = 0.72,
+  baseRotYDeg = 0,
+  mirrorX = false,
   spin = false,
   manualYaw = 0,
-  showTether = true,
-  accentColor = '#f7e1a0',
 }: {
   modelUrl: string
   originPos?: [number, number, number]
   targetPos: [number, number, number]
   targetScale?: number
+  baseRotYDeg?: number
+  mirrorX?: boolean
   spin?: boolean
   manualYaw?: number
-  showTether?: boolean
-  accentColor?: string
 }) {
   const groupRef = useRef<THREE.Group>(null)
   const spinRef = useRef(0)
@@ -70,32 +72,23 @@ export function DetachedUnitShowcase({
     () => new THREE.Vector3(...(originPos ?? targetPos)),
     [originPos?.[0], originPos?.[1], originPos?.[2], targetPos[0], targetPos[1], targetPos[2]]
   )
+  const baseRotY = useMemo(() => THREE.MathUtils.degToRad(baseRotYDeg), [baseRotYDeg])
 
-  // Reset position to originPos when switching unit archetype or opening so it visibly slides out of the building
+  // Reset position to originPos & snap orientation when switching unit so it slides cleanly out of the cut slab
   useEffect(() => {
     const g = groupRef.current
     if (!g) return
+    spinRef.current = 0
+    g.rotation.y = baseRotY + manualYaw
     if (reducedMotion) {
       g.position.copy(goalPos)
       g.scale.setScalar(targetScale)
     } else {
       g.position.copy(startPos)
-      g.scale.setScalar(targetScale * 0.22)
+      g.scale.setScalar(targetScale * 0.24)
     }
     invalidate()
-  }, [modelUrl, startPos, goalPos, targetScale, reducedMotion, invalidate])
-
-  const tetherGeo = useMemo(() => {
-    if (!showTether || !originPos) return null
-    const p0 = new THREE.Vector3(...originPos)
-    const p2 = new THREE.Vector3(targetPos[0], targetPos[1] + 0.05, targetPos[2])
-    const mid = p0.clone().lerp(p2, 0.5)
-    mid.y += Math.max(targetScale * 1.15, p0.distanceTo(p2) * 0.16)
-    const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2)
-    return new THREE.TubeGeometry(curve, 24, Math.max(0.005, targetScale * 0.042), 8, false)
-  }, [showTether, originPos?.[0], originPos?.[1], originPos?.[2], targetPos[0], targetPos[1], targetPos[2], targetScale])
-
-  useEffect(() => () => tetherGeo?.dispose(), [tetherGeo])
+  }, [modelUrl, baseRotY, mirrorX, startPos, goalPos, targetScale, reducedMotion, manualYaw, invalidate])
 
   useFrame((_, rawDelta) => {
     const g = groupRef.current
@@ -130,7 +123,7 @@ export function DetachedUnitShowcase({
       spinRef.current += dt * 0.35
       dirty = true
     }
-    const targetRotY = spinRef.current + manualYaw
+    const targetRotY = baseRotY + spinRef.current + manualYaw
     if (Math.abs(g.rotation.y - targetRotY) > 0.001) {
       g.rotation.y = reducedMotion
         ? targetRotY
@@ -143,23 +136,12 @@ export function DetachedUnitShowcase({
 
   return (
     <group name="detached-unit-showcase">
-      {/* Subtle architectural tether arc from apartment slot on cut floor to detached 3D cutaway unit */}
-      {tetherGeo && originPos && (
-        <>
-          <mesh geometry={tetherGeo} renderOrder={44} raycast={() => null}>
-            <meshBasicMaterial color={accentColor} transparent opacity={0.85} toneMapped={false} />
-          </mesh>
-          <mesh position={originPos} renderOrder={45} raycast={() => null}>
-            <sphereGeometry args={[Math.max(0.009, targetScale * 0.16), 14, 14]} />
-            <meshBasicMaterial color={accentColor} toneMapped={false} />
-          </mesh>
-        </>
-      )}
-
       <group ref={groupRef}>
-        <Suspense fallback={null}>
-          <UnitShellMesh url={modelUrl} />
-        </Suspense>
+        <group scale={[mirrorX ? -1 : 1, 1, 1]}>
+          <Suspense fallback={null}>
+            <UnitShellMesh url={modelUrl} />
+          </Suspense>
+        </group>
       </group>
     </group>
   )

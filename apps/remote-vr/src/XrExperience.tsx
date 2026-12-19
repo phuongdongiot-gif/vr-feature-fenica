@@ -1389,8 +1389,6 @@ function ArTabletopShowcase() {
               targetScale={0.032 * scaleMult}
               spin={spin}
               manualYaw={manualYaw}
-              showTether
-              accentColor={GOLD_BRIGHT}
             />
             {showWings && (
               <group position={[0.28, 0.25 + 0.04 * scaleMult, 0.08]}>

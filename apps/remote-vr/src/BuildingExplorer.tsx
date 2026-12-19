@@ -38,6 +38,7 @@ import {
   getFloorPins,
   getUnitDetailImage,
   getUnitModelInfo,
+  getUnitPlanTransform,
   getUnitVrMode,
   translateDirectionVi,
   translateViewVi,
@@ -522,6 +523,10 @@ export function Scene() {
     return (preselectedUnitId ? list.find((u) => u.code === preselectedUnitId) : null) || list[0]
   }, [activeGroup, preselectedUnitId])
   const unitModelInfo = useMemo(() => getUnitModelInfo(activeUnit), [activeUnit])
+  const unitPlanTransform = useMemo(
+    () => getUnitPlanTransform(activeUnit?.code, activeLevel?.index),
+    [activeUnit?.code, activeLevel?.index]
+  )
   const detachedOrigin = useMemo<[number, number, number]>(() => {
     const y = activeLevel ? (activeLevel.yMax - BASE_Y) * STUDIO_SCALE + 0.08 : 3.2
     if (activeLevel?.kind === 'residential' && activeUnit) {
@@ -699,8 +704,9 @@ export function Scene() {
           originPos={detachedOrigin}
           targetPos={detachedTarget}
           targetScale={unitModelInfo.id === '3pn' ? 0.52 : 0.62}
+          baseRotYDeg={unitPlanTransform.rotYDeg}
+          mirrorX={unitPlanTransform.mirrorX}
           spin={detachedSpin}
-          showTether={Boolean(activeLevel)}
         />
       )}
 
@@ -821,6 +827,10 @@ export function Overlay() {
     activeLevel && activeUnit && savedUnits.some((u) => u.floorIndex === activeLevel.index && u.unitCode === activeUnit.code)
   )
   const unitModelInfo = useMemo(() => getUnitModelInfo(activeUnit), [activeUnit])
+  const unitPlanTransform = useMemo(
+    () => getUnitPlanTransform(activeUnit?.code, activeLevel?.index),
+    [activeUnit?.code, activeLevel?.index]
+  )
   const vrMode = activeUnit ? getUnitVrMode(activeUnit) : null
   const utilities = activeLevel?.index === 1 ? UTILITIES_FLOOR_1 : UTILITIES_FLOOR_2
   const utilOffset = activeLevel?.index === 1 ? 1 : 16

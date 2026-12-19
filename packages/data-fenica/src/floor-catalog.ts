@@ -343,3 +343,64 @@ export function getUnitModelInfo(unit?: { type?: string; room3dImage?: string; d
   if (t.includes('+')) return UNIT_MODEL_BY_ID.get('1pn-plus')!
   return UNIT_MODEL_BY_ID.get('1pn')!
 }
+
+export interface UnitPlanTransform {
+  /** Counter-clockwise Y rotation in degrees matching the unit's orientation on the real Fenica floor plan */
+  rotYDeg: number
+  /** Left-right mirror (applied before rotYDeg) matching mirrored floor-plan slots like A-11, A-01, B-13 */
+  mirrorX: boolean
+}
+
+/**
+ * Exact 1:1 orientation & mirroring of every unit slot on Fenica's official floor plans
+ * (verified against mau-mat-bang-tang-03.webp for typical floors 3-21 and mau-mat-bang-tang-06.webp for floor 22).
+ */
+const TYPICAL_UNIT_PLAN_TRANSFORMS: Record<string, UnitPlanTransform> = {
+  // Block A — Top row (1PN+, vertical) & corners (2PN)
+  'A-01': { rotYDeg: 90, mirrorX: true },
+  'A-02': { rotYDeg: -90, mirrorX: false },
+  'A-03': { rotYDeg: 90, mirrorX: true },
+  'A-04': { rotYDeg: -90, mirrorX: false },
+  'A-05': { rotYDeg: -90, mirrorX: false },
+  // Block A — Bottom-right row (1PN+, vertical)
+  'A-06': { rotYDeg: -90, mirrorX: true },
+  'A-07': { rotYDeg: 90, mirrorX: false },
+  'A-08': { rotYDeg: 90, mirrorX: false },
+  // Block A — Core-adjacent 1PN & 1PN+ góc
+  'A-09': { rotYDeg: 0, mirrorX: false },
+  'A-10': { rotYDeg: 0, mirrorX: false },
+  'A-11': { rotYDeg: 0, mirrorX: true },
+  // Block A — Left column (1PN+, horizontal) & top-left 2PN
+  'A-12': { rotYDeg: 0, mirrorX: false },
+  'A-13': { rotYDeg: 180, mirrorX: true },
+  'A-14': { rotYDeg: 0, mirrorX: false },
+  'A-15': { rotYDeg: 0, mirrorX: false },
+
+  // Block B — Core-adjacent 1PN & 1PN+ góc
+  'B-01': { rotYDeg: 180, mirrorX: false },
+  'B-02': { rotYDeg: 180, mirrorX: false },
+  'B-03': { rotYDeg: 180, mirrorX: true },
+  // Block B — Right column (1PN+, horizontal) & bottom-right 2PN loại 2
+  'B-04': { rotYDeg: 180, mirrorX: false },
+  'B-05': { rotYDeg: 0, mirrorX: true },
+  'B-06': { rotYDeg: 180, mirrorX: false },
+  'B-07': { rotYDeg: 0, mirrorX: false },
+  // Block B — Bottom row (1PN+, vertical)
+  'B-08': { rotYDeg: -90, mirrorX: true },
+  'B-09': { rotYDeg: 90, mirrorX: false },
+  'B-10': { rotYDeg: -90, mirrorX: true },
+  'B-11': { rotYDeg: 90, mirrorX: false },
+  'B-12': { rotYDeg: 90, mirrorX: false },
+  // Block B — Far-left 2PN (mirror of A-05) & top-left row (1PN+, vertical)
+  'B-13': { rotYDeg: 90, mirrorX: true },
+  'B-14': { rotYDeg: -90, mirrorX: false },
+  'B-15': { rotYDeg: -90, mirrorX: false },
+}
+
+export function getUnitPlanTransform(unitCode?: string | null, floorIndex?: number | null): UnitPlanTransform {
+  if (!unitCode) return { rotYDeg: 0, mirrorX: false }
+  if (floorIndex === 22 && unitCode === 'B-09') {
+    return { rotYDeg: 0, mirrorX: false }
+  }
+  return TYPICAL_UNIT_PLAN_TRANSFORMS[unitCode] ?? { rotYDeg: 0, mirrorX: false }
+}
