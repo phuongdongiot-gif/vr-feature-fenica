@@ -12,6 +12,7 @@ import {
   FileCheck2,
   Glasses,
   Grid2x2,
+  HelpCircle,
   Image as ImageIcon,
   Info,
   Keyboard,
@@ -45,6 +46,7 @@ const MENU_ITEMS: { id: ActiveModal; label: string; icon: typeof Info }[] = [
   { id: 'brochure', label: 'Brochure', icon: BookOpen },
   { id: 'legal', label: 'Pháp lý', icon: FileCheck2 },
   { id: 'news', label: 'Tin tức', icon: Newspaper },
+  { id: 'guide', label: 'Hướng dẫn', icon: HelpCircle },
 ]
 
 function ToolTipLabel({ text, shortcut }: { text: string; shortcut?: string }) {

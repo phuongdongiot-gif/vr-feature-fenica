@@ -13,6 +13,7 @@ const MODAL_LOADERS = {
   legal: () => import('./LegalDocsModal'),
   news: () => import('./NewsModal'),
   blueprint: () => import('./InfrastructureModal'),
+  guide: () => import('./GuideModal'),
 } as const
 
 const prefetchedModals = new Set<string>()
@@ -51,6 +52,7 @@ const BrochureModal = lazy(MODAL_LOADERS.brochure)
 const LegalDocsModal = lazy(MODAL_LOADERS.legal)
 const NewsModal = lazy(MODAL_LOADERS.news)
 const InfrastructureModal = lazy(MODAL_LOADERS.blueprint)
+const GuideModal = lazy(MODAL_LOADERS.guide)
 
 export default function ModalHost() {
   const active = useAppStore((s) => s.activeModal)
@@ -80,6 +82,7 @@ export default function ModalHost() {
       {active === 'legal' && <LegalDocsModal open onClose={close} />}
       {active === 'news' && <NewsModal open onClose={close} />}
       {active === 'blueprint' && <InfrastructureModal open onClose={close} />}
+      {active === 'guide' && <GuideModal open onClose={close} />}
     </Suspense>
   )
 }

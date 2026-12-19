@@ -74,6 +74,9 @@ importers:
       lucide-react:
         specifier: ^0.511.0
         version: 0.511.0(react@19.3.1)
+      mapbox-gl:
+        specifier: ^3.37.1
+        version: 3.37.1
       maplibre-gl:
         specifier: ^5.5.0
         version: 5.24.2
@@ -86,9 +89,16 @@ importers:
       react-dom:
         specifier: ^19.1.0
         version: 19.3.1(react@19.3.1)
+      three:
+        specifier: 0.176.0
+        version: 0.176.0
       zustand:
         specifier: ^5.0.4
         version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+    devDependencies:
+      '@types/three':
+        specifier: 0.176.0
+        version: 0.176.0
 
   apps/remote-location:
     dependencies:
@@ -2021,6 +2031,9 @@ packages:
 
   magic-string@1.5.1:
     resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
+
+  mapbox-gl@3.37.1:
+    resolution: {integrity: sha512-C/Xil82aedkUNJve/VMZXCD4m0DvZ2Oi3l3qrok6i+5C2sUAvQtv20wVPmS80JZBN05BQWFEYvCgQ/95M0tmIQ==}
 
   maplibre-gl@5.24.2:
     resolution: {integrity: sha512-DDk/s+91kHQ7FTz967meLpVdb1+H0g8Sn6izPaT7Mlm2LUcOk+VqcMjiTxoMuWsnvTnrkcIEgDSx7hIVAcqWWQ==}
@@ -4343,6 +4356,8 @@ snapshots:
   magic-string@1.5.1:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  mapbox-gl@3.37.1: {}
 
   maplibre-gl@5.24.2:
     dependencies:

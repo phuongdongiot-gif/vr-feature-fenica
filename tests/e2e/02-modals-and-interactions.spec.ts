@@ -172,9 +172,9 @@ test.describe('All Modals & Core Interactions', () => {
     await expect(dialog.locator('[aria-label="Định vị Fenica và Ga An Phú"]')).toBeVisible()
     await expect(dialog.locator('[aria-label="Đặt lại góc nhìn"]')).toBeVisible()
 
-    // Switch to interactive MapLibre tab
-    await dialog.getByRole('tab', { name: 'Bản đồ tương tác' }).click()
-    await expect(dialog.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 })
+    // Switch to interactive Mapbox 3D tab
+    await dialog.getByRole('tab', { name: /Bản đồ 3D/ }).click()
+    await expect(dialog.locator('.mapboxgl-canvas')).toBeVisible({ timeout: 20_000 })
 
     await closeModal(page)
     tracker.assertClean()

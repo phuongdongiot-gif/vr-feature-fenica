@@ -18,10 +18,15 @@
     "@vr/state": "workspace:*",
     "@vr/ui-kit": "workspace:*",
     "lucide-react": "^0.511.0",
+    "mapbox-gl": "^3.37.1",
     "maplibre-gl": "^5.5.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "three": "0.176.0",
     "zustand": "^5.0.4"
+  },
+  "devDependencies": {
+    "@types/three": "0.176.0"
   }
 }

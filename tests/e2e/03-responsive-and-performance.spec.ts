@@ -142,9 +142,9 @@ test.describe('Responsive Viewports & Performance Guards', () => {
     await page.waitForTimeout(400)
     expect(tracker.allRequests.filter((r) => /:4176\/static\/css\/async\/.+\.css/.test(r.url))).toHaveLength(0)
 
-    // Switch to Bản đồ tương tác — now MapLibre CSS loads lazily
-    await dialog.getByRole('tab', { name: 'Bản đồ tương tác' }).click()
-    await expect(dialog.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 })
+    // Switch to Bản đồ 3D (Mapbox) — now Mapbox CSS loads lazily
+    await dialog.getByRole('tab', { name: /Bản đồ 3D/ }).click()
+    await expect(dialog.locator('.mapboxgl-canvas')).toBeVisible({ timeout: 20_000 })
     expect(
       tracker.allRequests.filter((r) => /:4176\/static\/css\/async\/.+\.css/.test(r.url)).length
     ).toBeGreaterThanOrEqual(1)

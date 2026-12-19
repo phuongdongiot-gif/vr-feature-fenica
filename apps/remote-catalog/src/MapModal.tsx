@@ -8,7 +8,7 @@ import {
   type LocationLayerFilter,
 } from './InteractiveLocationMap'
 
-const MapLibreView = lazy(() => import('./MapLibreView'))
+const Mapbox3DView = lazy(() => import('./Mapbox3DView'))
 const FEATURED_HIGHLIGHTS = LOCATION_LANDMARKS.filter((l) => l.featured)
 
 export default function MapModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -35,7 +35,7 @@ export default function MapModal({ open, onClose }: { open: boolean; onClose: ()
           <TabPills
             options={[
               { id: 'svg', label: 'Sơ đồ vị trí (SVG)' },
-              { id: 'map', label: 'Bản đồ tương tác' },
+              { id: 'map', label: 'Bản đồ 3D (Mapbox)' },
             ]}
             value={tab}
             onChange={setTab}
@@ -67,8 +67,7 @@ export default function MapModal({ open, onClose }: { open: boolean; onClose: ()
                   }}
                   onPointerLeave={() => setHoveredId(null)}
                   onClick={() => {
-                    setTab('svg')
-                    setLayerFilter('all')
+                    if (tab === 'svg') setLayerFilter('all')
                     setActiveId(h.id)
                     setFocusNonce((n) => n + 1)
                   }}
@@ -130,8 +129,8 @@ export default function MapModal({ open, onClose }: { open: boolean; onClose: ()
 
         <div className="relative h-[50dvh] min-h-[260px] overflow-hidden rounded-2xl border border-white/10 bg-[#0e1e2e] sm:h-[58dvh] lg:h-[62dvh] 2xl:h-[68dvh]">
           {tab === 'map' ? (
-            <Suspense fallback={<LoadingState label="Đang tải bản đồ tương tác..." className="h-full" />}>
-              <MapLibreView />
+            <Suspense fallback={<LoadingState label="Đang tải bản đồ 3D Mapbox..." className="h-full" />}>
+              <Mapbox3DView focusLandmarkId={activeId} focusNonce={focusNonce} />
             </Suspense>
           ) : (
             <InteractiveLocationMap
