@@ -18,6 +18,7 @@ import {
   APARTMENT_1PN_ROOMS,
   APARTMENT_2PN_ROOMS,
   BUILDING_FLOORS,
+  UNIT_MODEL_CATALOG,
   VIRTUAL_ROOMS,
   ROOM_BY_ID,
   galleryManifest,
@@ -28,6 +29,7 @@ import {
 } from '@vr/data-fenica'
 import type { CubemapRoom, RealityScene } from '@vr/contracts'
 import { configureBuildingGltf } from './ProjectModelScene'
+import { DetachedUnitShowcase } from './DetachedUnitModel'
 import {
   AR_LIGHTING_ORDER,
   AR_LIGHTING_PRESETS,
@@ -1215,8 +1217,12 @@ function ArTabletopShowcase() {
   const [lighting, setLighting] = useState<ArLightingMode>('day')
   const [activePoi, setActivePoi] = useState<ArPoiPin | null>(null)
   const [heightOffset, setHeightOffset] = useState(0)
+  const [detachedUnitOpen, setDetachedUnitOpen] = useState(false)
+  const [detachedUnitIdx, setDetachedUnitIdx] = useState(1) // Default: 1PN+ (signature unit)
   const stageRef = useRef<THREE.Group>(null)
+  const buildingSlideRef = useRef<THREE.Group>(null)
   const shadowTex = useContactShadowTexture()
+  const activeUnitModel = UNIT_MODEL_CATALOG[detachedUnitIdx] ?? UNIT_MODEL_CATALOG[0]
 
   const lightPreset = AR_LIGHTING_PRESETS[lighting]
   const activeLevel = useMemo(
@@ -1241,11 +1247,18 @@ function ArTabletopShowcase() {
   }, [showCoaching])
 
   useFrame((_, rawDelta) => {
-    if (!stageRef.current) return
     const dt = Math.min(rawDelta, 0.05)
-    stageRef.current.position.y = reducedMotion
-      ? heightOffset
-      : THREE.MathUtils.lerp(stageRef.current.position.y, heightOffset, 1 - Math.exp(-8 * dt))
+    if (stageRef.current) {
+      stageRef.current.position.y = reducedMotion
+        ? heightOffset
+        : THREE.MathUtils.lerp(stageRef.current.position.y, heightOffset, 1 - Math.exp(-8 * dt))
+    }
+    if (buildingSlideRef.current) {
+      const targetX = detachedUnitOpen ? -0.2 : 0
+      buildingSlideRef.current.position.x = reducedMotion
+        ? targetX
+        : THREE.MathUtils.lerp(buildingSlideRef.current.position.x, targetX, 1 - Math.exp(-8 * dt))
+    }
   })
 
   const stepRotate = (deltaDeg: number) => {
@@ -1333,36 +1346,110 @@ function ArTabletopShowcase() {
 
       {/* Movable tabletop stage (responds to height nudge while keeping ornament row 1 locked for TC-34) */}
       <group ref={stageRef}>
-        {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
-        <mesh position={[0, -0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-          <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
-          <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
-        </mesh>
-        <Suspense
-          fallback={
-            <group position={[0, 0.16, 0]}>
-              <RoundedBox args={[0.52, 0.08, 0.01]} radius={0.035} smoothness={4} raycast={NO_RAYCAST}>
-                <meshBasicMaterial color="#071220" transparent opacity={0.94} />
-              </RoundedBox>
-              <Text position={[0, 0, 0.01]} fontSize={0.026} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
-                Đang tải sa bàn 3D...
-              </Text>
-            </group>
-          }
-        >
-          <ArTabletopModelInner
-            spin={spin}
-            scaleMult={scaleMult}
-            targetYaw={manualYaw}
-            selectedFloor={selectedFloorIndex}
-            exploded={exploded}
-            showPlan={showPlan}
-            showPois={showPois}
-            activePoiId={activePoi?.id ?? null}
-            onSelectPoi={handleSelectPoi}
-            onDragYaw={handleDragYaw}
-          />
-        </Suspense>
+        <group ref={buildingSlideRef}>
+          {/* Soft radial contact shadow grounding the 3D volume onto real-world surfaces (Apple HIG AR Feedback) */}
+          <mesh position={[0, -0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+            <planeGeometry args={[1.18 * scaleMult, 1.18 * scaleMult]} />
+            <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
+          </mesh>
+          <Suspense
+            fallback={
+              <group position={[0, 0.16, 0]}>
+                <RoundedBox args={[0.52, 0.08, 0.01]} radius={0.035} smoothness={4} raycast={NO_RAYCAST}>
+                  <meshBasicMaterial color="#071220" transparent opacity={0.94} />
+                </RoundedBox>
+                <Text position={[0, 0, 0.01]} fontSize={0.026} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+                  Đang tải sa bàn 3D...
+                </Text>
+              </group>
+            }
+          >
+            <ArTabletopModelInner
+              spin={spin}
+              scaleMult={scaleMult}
+              targetYaw={manualYaw}
+              selectedFloor={selectedFloorIndex}
+              exploded={exploded}
+              showPlan={showPlan}
+              showPois={showPois}
+              activePoiId={activePoi?.id ?? null}
+              onSelectPoi={handleSelectPoi}
+              onDragYaw={handleDragYaw}
+            />
+          </Suspense>
+        </group>
+
+        {/* Detached unfurnished 3D apartment cutaway right beside the twin towers */}
+        {detachedUnitOpen && (
+          <group name="ar-detached-unit">
+            <DetachedUnitShowcase
+              modelUrl={activeUnitModel.modelUrl}
+              originPos={[-0.12, 0.16 * scaleMult, 0]}
+              targetPos={[0.28, 0.06, 0.08]}
+              targetScale={0.032 * scaleMult}
+              spin={spin}
+              manualYaw={manualYaw}
+              showTether
+              accentColor={GOLD_BRIGHT}
+            />
+            {showWings && (
+              <group position={[0.28, 0.25 + 0.04 * scaleMult, 0.08]}>
+                <RoundedBox args={[0.36, 0.105, 0.006]} radius={0.02} smoothness={4} position={[0, 0, -0.005]} raycast={NO_RAYCAST}>
+                  <meshBasicMaterial color="#060e18" transparent opacity={0.92} />
+                </RoundedBox>
+                <Text position={[0, 0.026, 0.005]} fontSize={0.0155} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+                  {activeUnitModel.label} • {activeUnitModel.areaLabel}
+                </Text>
+                <Text position={[0, 0.004, 0.005]} fontSize={0.0115} color="#cbd5e1" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+                  Không nội thất • {activeUnitModel.dimensionsM[0]}×{activeUnitModel.dimensionsM[1]}m
+                </Text>
+                <SpatialPill
+                  position={[-0.125, -0.028, 0]}
+                  width={0.075}
+                  height={0.034}
+                  fontSize={0.014}
+                  label="‹ Mẫu"
+                  onClick={() => {
+                    setDetachedUnitIdx((i) => {
+                      const next = (i - 1 + UNIT_MODEL_CATALOG.length) % UNIT_MODEL_CATALOG.length
+                      announce(`Mẫu căn 3D: ${UNIT_MODEL_CATALOG[next].label}`)
+                      return next
+                    })
+                  }}
+                />
+                <SpatialPill
+                  position={[0, -0.028, 0]}
+                  width={0.14}
+                  height={0.034}
+                  fontSize={0.013}
+                  tone="cyan"
+                  label={`${detachedUnitIdx + 1}/${UNIT_MODEL_CATALOG.length} mẫu`}
+                  onClick={() => {
+                    setDetachedUnitIdx((i) => {
+                      const next = (i + 1) % UNIT_MODEL_CATALOG.length
+                      announce(`Mẫu căn 3D: ${UNIT_MODEL_CATALOG[next].label}`)
+                      return next
+                    })
+                  }}
+                />
+                <SpatialPill
+                  position={[0.125, -0.028, 0]}
+                  width={0.075}
+                  height={0.034}
+                  fontSize={0.014}
+                  label="Mẫu ›"
+                  onClick={() => {
+                    setDetachedUnitIdx((i) => {
+                      const next = (i + 1) % UNIT_MODEL_CATALOG.length
+                      announce(`Mẫu căn 3D: ${UNIT_MODEL_CATALOG[next].label}`)
+                      return next
+                    })
+                  }}
+                />
+              </group>
+            )}
+          </group>
+        )}
       </group>
 
       {/* Floating POI detail callout card above the tabletop */}
@@ -1467,35 +1554,35 @@ function ArTabletopShowcase() {
         </group>
       )}
 
-      {/* Right visionOS side wing: lighting, exploded stack, POI pins & desk height (outside all TC-34 sightlines) */}
+      {/* Right visionOS side wing: lighting, exploded stack, detached 3D unit, POI pins & desk height (outside all TC-34 sightlines) */}
       {showWings && (
-        <group name="ar-wing-tools" position={[0.62, 0.08, 0.14]} rotation={[0, -0.42, 0]}>
-          <RoundedBox args={[0.31, 0.41, 0.008]} radius={0.03} smoothness={4} position={[0, 0, -0.008]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <group name="ar-wing-tools" position={[0.66, 0.08, 0.14]} rotation={[0, -0.42, 0]}>
+          <RoundedBox args={[0.31, 0.465, 0.008]} radius={0.03} smoothness={4} position={[0, 0, -0.008]} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <meshBasicMaterial color={highContrast ? '#040a12' : '#060e18'} transparent={!highContrast} opacity={highContrast ? 1 : 0.9} />
           </RoundedBox>
-          <RoundedBox args={[0.322, 0.422, 0.004]} radius={0.032} smoothness={4} position={[0, 0, -0.012]} raycast={NO_RAYCAST}>
+          <RoundedBox args={[0.322, 0.477, 0.004]} radius={0.032} smoothness={4} position={[0, 0, -0.012]} raycast={NO_RAYCAST}>
             <meshBasicMaterial color={highContrast ? GOLD_BRIGHT : GOLD} transparent={!highContrast} opacity={highContrast ? 1 : 0.34} />
           </RoundedBox>
-          <Text position={[0, 0.165, 0.008]} fontSize={0.0165} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+          <Text position={[0, 0.194, 0.008]} fontSize={0.0165} color={GOLD_BRIGHT} anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
             TƯƠNG TÁC AR
           </Text>
-          <Text position={[0, 0.138, 0.008]} fontSize={0.0135} color="#cbd5e1" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
-            Kéo mô hình để xoay
+          <Text position={[0, 0.168, 0.008]} fontSize={0.013} color="#cbd5e1" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+            Kéo bệ xoay • Tách căn 3D
           </Text>
           <SpatialPill
-            position={[0, 0.084, 0]}
+            position={[0, 0.114, 0]}
             width={0.272}
-            height={0.05}
-            fontSize={0.0155}
+            height={0.046}
+            fontSize={0.015}
             active={lighting !== 'day'}
             label={`Ánh sáng: ${lightPreset.shortLabel}`}
             onClick={cycleLighting}
           />
           <SpatialPill
-            position={[0, 0.02, 0]}
+            position={[0, 0.056, 0]}
             width={0.272}
-            height={0.05}
-            fontSize={0.0155}
+            height={0.046}
+            fontSize={0.015}
             tone="cyan"
             active={exploded && selectedFloorIndex === null}
             label={exploded ? 'Tách tầng: Bật' : 'Tách tầng 3D'}
@@ -1510,10 +1597,26 @@ function ArTabletopShowcase() {
             }}
           />
           <SpatialPill
-            position={[0, -0.044, 0]}
+            position={[0, -0.002, 0]}
             width={0.272}
-            height={0.05}
-            fontSize={0.0155}
+            height={0.046}
+            fontSize={0.015}
+            active={detachedUnitOpen}
+            label={detachedUnitOpen ? 'Tách căn 3D: Bật' : 'Tách căn hộ 3D'}
+            onClick={() => {
+              setShowCoaching(false)
+              setDetachedUnitOpen((v) => {
+                const next = !v
+                announce(next ? `Đã tách ${activeUnitModel.label} (không nội thất) kế bên tòa nhà` : 'Đã thu gọn căn hộ 3D')
+                return next
+              })
+            }}
+          />
+          <SpatialPill
+            position={[0, -0.06, 0]}
+            width={0.272}
+            height={0.046}
+            fontSize={0.015}
             active={showPois}
             label={showPois ? 'Ghim tiện ích: Bật' : 'Ghim tiện ích: Tắt'}
             onClick={() => {
@@ -1527,9 +1630,9 @@ function ArTabletopShowcase() {
             }}
           />
           <SpatialPill
-            position={[-0.072, -0.114, 0]}
+            position={[-0.072, -0.126, 0]}
             width={0.128}
-            height={0.048}
+            height={0.046}
             fontSize={0.015}
             label="▲ Nâng"
             onClick={() => {
@@ -1542,9 +1645,9 @@ function ArTabletopShowcase() {
             }}
           />
           <SpatialPill
-            position={[0.072, -0.114, 0]}
+            position={[0.072, -0.126, 0]}
             width={0.128}
-            height={0.048}
+            height={0.046}
             fontSize={0.015}
             label="▼ Hạ"
             onClick={() => {
@@ -1556,7 +1659,7 @@ function ArTabletopShowcase() {
               })
             }}
           />
-          <Text position={[0, -0.165, 0.008]} fontSize={0.0125} color="#94a3b8" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
+          <Text position={[0, -0.186, 0.008]} fontSize={0.0125} color="#94a3b8" anchorX="center" anchorY="middle" raycast={NO_RAYCAST}>
             Cao độ: {heightOffset >= 0 ? `+${Math.round(heightOffset * 100)}` : Math.round(heightOffset * 100)} cm
           </Text>
         </group>
@@ -1632,6 +1735,7 @@ function ArTabletopShowcase() {
             setManualYaw(0)
             setSpin(!reducedMotion)
             setExploded(false)
+            setDetachedUnitOpen(false)
             setLighting('day')
             setHeightOffset(0)
             setActivePoi(null)

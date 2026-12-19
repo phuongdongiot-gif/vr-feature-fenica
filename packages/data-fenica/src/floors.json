@@ -1211,8 +1211,8 @@
         "status": "available",
         "price": ",000",
         "polygon": "",
-        "room3dImage": "/images/can-ho/3pn.webp",
-        "detailImage": "/images/can-ho/3pn.webp"
+        "room3dImage": "",
+        "detailImage": ""
       }
     ]
   }

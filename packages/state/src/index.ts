@@ -95,10 +95,17 @@ export interface ViewerSlice {
   buildingExplorerOpen: boolean
   selectedFloorIndex: number | null
   cameraArActive: boolean
-  openBuildingExplorer: (opts?: { floor?: number | null; unitCode?: string | null; cameraAr?: boolean }) => void
+  openBuildingExplorer: (opts?: { floor?: number | null; unitCode?: string | null; cameraAr?: boolean; detachUnit?: boolean }) => void
   closeBuildingExplorer: () => void
   setSelectedFloorIndex: (floor: number | null) => void
   setCameraArActive: (active: boolean) => void
+  detachUnitOnOpen: boolean
+  setDetachUnitOnOpen: (v: boolean) => void
+}
+
+export interface SavedUnitEntry {
+  floorIndex: number
+  unitCode: string
 }
 
 export interface ModalSlice {
@@ -109,6 +116,9 @@ export interface ModalSlice {
   setPreselectedUnitId: (id: string | null) => void
   preselectedFloorIndex: number | null
   setPreselectedFloorIndex: (floor: number | null) => void
+  savedUnits: SavedUnitEntry[]
+  toggleSavedUnit: (floorIndex: number, unitCode: string) => void
+  clearSavedUnits: () => void
   roomDrawerOpen: boolean
   setRoomDrawerOpen: (v: boolean) => void
   toggleRoomDrawer: () => void
@@ -407,6 +417,7 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
   buildingExplorerOpen: false,
   selectedFloorIndex: null,
   cameraArActive: false,
+  detachUnitOnOpen: false,
   openBuildingExplorer: (opts) =>
     set(
       (s) => ({
@@ -417,16 +428,19 @@ const createViewerSlice: SliceCreator<ViewerSlice> = (set, get) => ({
         selectedFloorIndex: opts?.floor !== undefined ? opts.floor : s.selectedFloorIndex,
         preselectedUnitId: opts?.unitCode !== undefined ? opts.unitCode : s.preselectedUnitId,
         cameraArActive: opts?.cameraAr !== undefined ? opts.cameraAr : s.cameraArActive,
+        detachUnitOnOpen: opts?.detachUnit ?? false,
       }),
       false,
       'viewer/openBuildingExplorer'
     ),
   closeBuildingExplorer: () =>
-    set({ buildingExplorerOpen: false, cameraArActive: false }, false, 'viewer/closeBuildingExplorer'),
+    set({ buildingExplorerOpen: false, cameraArActive: false, detachUnitOnOpen: false }, false, 'viewer/closeBuildingExplorer'),
   setSelectedFloorIndex: (selectedFloorIndex) =>
     set({ selectedFloorIndex }, false, 'viewer/setSelectedFloorIndex'),
   setCameraArActive: (cameraArActive) =>
     set({ cameraArActive }, false, 'viewer/setCameraArActive'),
+  setDetachUnitOnOpen: (detachUnitOnOpen) =>
+    set({ detachUnitOnOpen }, false, 'viewer/setDetachUnitOnOpen'),
 })
 
 const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
@@ -445,6 +459,24 @@ const createModalSlice: SliceCreator<ModalSlice> = (set) => ({
   preselectedFloorIndex: null,
   setPreselectedFloorIndex: (preselectedFloorIndex) =>
     set({ preselectedFloorIndex }, false, 'modal/setPreselectedFloor'),
+  savedUnits: [],
+  toggleSavedUnit: (floorIndex, unitCode) =>
+    set(
+      (s) => {
+        const exists = s.savedUnits.some((u) => u.floorIndex === floorIndex && u.unitCode === unitCode)
+        if (exists) {
+          return {
+            savedUnits: s.savedUnits.filter((u) => !(u.floorIndex === floorIndex && u.unitCode === unitCode)),
+          }
+        }
+        // Keep up to 6 saved units (most recent first or capped cleanly)
+        const next = [...s.savedUnits, { floorIndex, unitCode }].slice(-6)
+        return { savedUnits: next }
+      },
+      false,
+      'modal/toggleSavedUnit'
+    ),
+  clearSavedUnits: () => set({ savedUnits: [] }, false, 'modal/clearSavedUnits'),
 
   roomDrawerOpen: !isMobileInitial(),
   setRoomDrawerOpen: (roomDrawerOpen) => set({ roomDrawerOpen }, false, 'modal/setRoomDrawerOpen'),
@@ -591,6 +623,7 @@ export const useAppStore = create<AppState>()(
             showModel3D: state.showModel3D,
             reducedMotionOverride: state.reducedMotionOverride,
             highContrastOverride: state.highContrastOverride,
+            savedUnits: state.savedUnits,
           }),
           merge: (persisted, current) => {
             const p = (persisted as Partial<AppState> | undefined) ?? {}
@@ -606,6 +639,12 @@ export const useAppStore = create<AppState>()(
               ...current,
               showHotspots: typeof p.showHotspots === 'boolean' ? p.showHotspots : current.showHotspots,
               showModel3D: typeof p.showModel3D === 'boolean' ? p.showModel3D : current.showModel3D,
+              savedUnits: Array.isArray(p.savedUnits)
+                ? p.savedUnits.filter(
+                    (u): u is SavedUnitEntry =>
+                      Boolean(u) && typeof u.floorIndex === 'number' && typeof u.unitCode === 'string'
+                  )
+                : current.savedUnits,
               reducedMotionOverride,
               highContrastOverride,
               reducedMotion: reducedMotionOverride ?? current.systemReducedMotion,

@@ -211,10 +211,10 @@ export function formatFloorUnitCode(floorLabel: string, unitCode: string): strin
   return `${block}${paddedFloor}.${num}`
 }
 
-export function getUnitDetailImage(unit: { type?: string; room3dImage?: string; detailImage?: string }): string {
-  if (unit.detailImage) return unit.detailImage
+export function getUnitDetailImage(unit: { type?: string; room3dImage?: string; detailImage?: string }): string | null {
   const t = (unit.type || '').toLowerCase()
-  if (t.includes('3')) return '/images/can-ho/3pn.webp'
+  if (t.includes('3')) return null
+  if (unit.detailImage) return unit.detailImage
   if (t.includes('loại 2') || unit.room3dImage?.includes('2pn-v2')) return '/images/can-ho/2pn-2.webp'
   if (t.includes('2')) return '/images/can-ho/2pn.webp'
   if (t.includes('góc') || unit.room3dImage?.includes('1pn+goc')) return '/images/can-ho/1pn-goc.webp'
@@ -264,4 +264,82 @@ export function getUnitCategoryKey(type?: string): '1pn' | '1pn+' | '2pn' | '3pn
   if (t.includes('2')) return '2pn'
   if (t.includes('+')) return '1pn+'
   return '1pn'
+}
+
+export type UnitModelArchetype = '1pn' | '1pn-plus' | '1pn-goc' | '2pn' | '2pn-v2' | '3pn'
+
+export interface UnitModelInfo {
+  id: UnitModelArchetype
+  label: string
+  areaLabel: string
+  modelUrl: string
+  dimensionsM: [number, number]
+  roomsSummary: string
+}
+
+export const UNIT_MODEL_CATALOG: UnitModelInfo[] = [
+  {
+    id: '1pn',
+    label: 'Căn 1PN',
+    areaLabel: '43,09 m²',
+    modelUrl: '/models/units/unit-1pn.glb',
+    dimensionsM: [7.6, 5.7],
+    roomsSummary: '1 PN • 1 WC • Khách-Bếp • Logia',
+  },
+  {
+    id: '1pn-plus',
+    label: 'Căn 1PN+',
+    areaLabel: '49,46 m²',
+    modelUrl: '/models/units/unit-1pn-plus.glb',
+    dimensionsM: [8.5, 5.8],
+    roomsSummary: '1 PN • 1 Không gian +1 • 1 WC • Logia',
+  },
+  {
+    id: '1pn-goc',
+    label: 'Căn 1PN+ góc',
+    areaLabel: '50,48 m²',
+    modelUrl: '/models/units/unit-1pn-goc.glb',
+    dimensionsM: [8.4, 6.0],
+    roomsSummary: '2 mặt thoáng • 1 PN • +1 • 1 WC • Logia',
+  },
+  {
+    id: '2pn',
+    label: 'Căn 2PN',
+    areaLabel: '66,06 m²',
+    modelUrl: '/models/units/unit-2pn.glb',
+    dimensionsM: [9.0, 7.35],
+    roomsSummary: '2 PN • 2 WC • 2 Logia • Bếp riêng',
+  },
+  {
+    id: '2pn-v2',
+    label: 'Căn 2PN loại 2',
+    areaLabel: '66,31 m²',
+    modelUrl: '/models/units/unit-2pn-v2.glb',
+    dimensionsM: [9.0, 7.35],
+    roomsSummary: '2 PN • 2 WC • 2 Logia • Bếp chữ I',
+  },
+  {
+    id: '3pn',
+    label: 'Căn 3PN (T22)',
+    areaLabel: '98,89 m²',
+    modelUrl: '/models/units/unit-3pn.glb',
+    dimensionsM: [11.5, 8.6],
+    roomsSummary: '3 PN • 2 WC • 2 Logia • Phòng khách rộng',
+  },
+]
+
+const UNIT_MODEL_BY_ID = new Map(UNIT_MODEL_CATALOG.map((item) => [item.id, item]))
+
+export function getUnitModelInfo(unit?: { type?: string; room3dImage?: string; detailImage?: string } | null): UnitModelInfo {
+  const t = (unit?.type || '').toLowerCase()
+  if (t.includes('3')) return UNIT_MODEL_BY_ID.get('3pn')!
+  if (t.includes('loại 2') || unit?.room3dImage?.includes('2pn-v2') || unit?.detailImage?.includes('2pn-2')) {
+    return UNIT_MODEL_BY_ID.get('2pn-v2')!
+  }
+  if (t.includes('2')) return UNIT_MODEL_BY_ID.get('2pn')!
+  if (t.includes('góc') || unit?.room3dImage?.includes('1pn+goc') || unit?.detailImage?.includes('1pn-goc')) {
+    return UNIT_MODEL_BY_ID.get('1pn-goc')!
+  }
+  if (t.includes('+')) return UNIT_MODEL_BY_ID.get('1pn-plus')!
+  return UNIT_MODEL_BY_ID.get('1pn')!
 }

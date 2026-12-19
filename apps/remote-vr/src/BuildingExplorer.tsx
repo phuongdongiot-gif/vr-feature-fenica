@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {
   ArrowLeft,
+  Box,
   Building2,
   Camera,
   CameraOff,
@@ -14,12 +15,15 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Focus,
   Glasses,
   Grid2x2,
+  Heart,
   Layers,
   MapPin,
   Moon,
   RotateCcw,
+  RotateCw,
   Sun,
   Sunset,
 } from 'lucide-react'
@@ -33,6 +37,7 @@ import {
   getFloorLevel,
   getFloorPins,
   getUnitDetailImage,
+  getUnitModelInfo,
   getUnitVrMode,
   translateDirectionVi,
   translateViewVi,
@@ -42,6 +47,7 @@ import {
 import { useAppStore, useShallow } from '@vr/state'
 import { getArQuickLookUrl, supportsArQuickLook } from '@vr/ui-kit'
 import { configureBuildingGltf } from './ProjectModelScene'
+import { DetachedUnitShowcase } from './DetachedUnitModel'
 import {
   AR_LIGHTING_ORDER,
   AR_LIGHTING_PRESETS,
@@ -400,6 +406,9 @@ let explorerShowPlan = true
 let explorerFocusBlock: FocusBlock = 'both'
 let explorerLighting: ArLightingMode = 'day'
 let explorerExploded = false
+let explorerDetachedUnit = false
+let explorerFocusDetached = false
+let explorerDetachedSpin = false
 let resetCamNonce = 0
 const explorerListeners = new Set<() => void>()
 function emitExplorerUi() {
@@ -411,6 +420,7 @@ function setExplorerShowPlan(next: boolean) {
 }
 function setExplorerFocusBlock(next: FocusBlock) {
   explorerFocusBlock = next
+  explorerFocusDetached = false
   emitExplorerUi()
 }
 function cycleExplorerLighting() {
@@ -420,11 +430,32 @@ function cycleExplorerLighting() {
 }
 function setExplorerExploded(next: boolean) {
   explorerExploded = next
+  if (next) {
+    explorerDetachedUnit = false
+    explorerFocusDetached = false
+  }
+  emitExplorerUi()
+}
+function setExplorerDetachedUnit(next: boolean) {
+  explorerDetachedUnit = next
+  if (!next) explorerFocusDetached = false
+  if (next) explorerExploded = false
+  emitExplorerUi()
+}
+function setExplorerFocusDetached(next: boolean) {
+  explorerFocusDetached = next
+  emitExplorerUi()
+}
+function setExplorerDetachedSpin(next: boolean) {
+  explorerDetachedSpin = next
   emitExplorerUi()
 }
 function triggerExplorerCamReset() {
   explorerFocusBlock = 'both'
   explorerExploded = false
+  explorerDetachedUnit = false
+  explorerFocusDetached = false
+  explorerDetachedSpin = false
   explorerLighting = 'day'
   resetCamNonce += 1
   emitExplorerUi()
@@ -444,6 +475,9 @@ function useExplorerUiFlag() {
     focusBlock: explorerFocusBlock,
     lighting: explorerLighting,
     exploded: explorerExploded,
+    detachedUnit: explorerDetachedUnit,
+    focusDetached: explorerFocusDetached,
+    detachedSpin: explorerDetachedSpin,
     resetNonce: resetCamNonce,
   }
 }
@@ -471,12 +505,39 @@ export function Scene() {
       cameraArActive: s.cameraArActive,
     }))
   )
-  const { showPlan, focusBlock, lighting, exploded, resetNonce } = useExplorerUiFlag()
+  const { showPlan, focusBlock, lighting, exploded, detachedUnit, focusDetached, detachedSpin, resetNonce } =
+    useExplorerUiFlag()
   const lightPreset = AR_LIGHTING_PRESETS[lighting]
   const activeLevel = useMemo(
     () => (selectedFloorIndex !== null ? getFloorLevel(selectedFloorIndex) : null),
     [selectedFloorIndex]
   )
+  const activeGroup = useMemo(
+    () => (activeLevel?.groupId ? getFloorGroup(activeLevel.groupId) : null),
+    [activeLevel?.groupId]
+  )
+  const activeUnit = useMemo(() => {
+    const list = activeGroup?.units ?? []
+    if (list.length === 0) return null
+    return (preselectedUnitId ? list.find((u) => u.code === preselectedUnitId) : null) || list[0]
+  }, [activeGroup, preselectedUnitId])
+  const unitModelInfo = useMemo(() => getUnitModelInfo(activeUnit), [activeUnit])
+  const detachedOrigin = useMemo<[number, number, number]>(() => {
+    const y = activeLevel ? (activeLevel.yMax - BASE_Y) * STUDIO_SCALE + 0.08 : 3.2
+    if (activeLevel?.kind === 'residential' && activeUnit) {
+      const pins = getFloorPins(activeLevel.groupId)
+      const pin = pins.find((p) => p.id === activeUnit.code)
+      if (pin?.rect) {
+        const r = planRectToStudio(pin.rect)
+        return [r.x, y, r.z]
+      }
+    }
+    return [BLOCK_A_X, y, BLOCK_A_Z]
+  }, [activeLevel, activeUnit])
+  const detachedTarget = useMemo<[number, number, number]>(() => {
+    const y = activeLevel ? Math.max(0.4, (activeLevel.yMax - BASE_Y) * STUDIO_SCALE - 0.1) : 1.4
+    return [-11.6, y, 2.4]
+  }, [activeLevel])
   const isDesktop = size.width >= 768
 
   // Tighten near/far frustum planes inside the tabletop explorer for 8x better depth-buffer precision
@@ -509,7 +570,16 @@ export function Scene() {
     let pos: THREE.Vector3
     let target: THREE.Vector3
 
-    if (activeLevel) {
+    if (detachedUnit && focusDetached) {
+      const shiftX = isDesktop ? 1.5 : 0
+      target = new THREE.Vector3(detachedTarget[0] + shiftX, detachedTarget[1] + 0.75, detachedTarget[2])
+      pos = new THREE.Vector3(detachedTarget[0] + shiftX + 5.2, detachedTarget[1] + 6.4, detachedTarget[2] + 7.2)
+    } else if (detachedUnit) {
+      const targetY = activeLevel ? (activeLevel.yMax - BASE_Y) * STUDIO_SCALE : 3.6
+      const camX = isDesktop ? -2.4 : -3.8
+      target = new THREE.Vector3(camX, targetY, 1.4)
+      pos = new THREE.Vector3(camX, targetY + 18.5, 29.0)
+    } else if (activeLevel) {
       const targetY = (activeLevel.yMax - BASE_Y) * STUDIO_SCALE
       const effBlock: FocusBlock = !activeLevel.blockAHasUnits ? 'B' : focusBlock
       if (effBlock === 'A') {
@@ -541,7 +611,7 @@ export function Scene() {
       camGoalRef.current = { pos, target }
     }
     invalidate()
-  }, [activeLevel, focusBlock, exploded, resetNonce, isDesktop, reducedMotion, camera, invalidate])
+  }, [activeLevel, focusBlock, exploded, detachedUnit, focusDetached, detachedTarget, resetNonce, isDesktop, reducedMotion, camera, invalidate])
 
   // Smooth camera glide (cancelled immediately when user grabs OrbitControls)
   useFrame((_, rawDelta) => {
@@ -623,6 +693,17 @@ export function Scene() {
         />
       )}
 
+      {detachedUnit && (
+        <DetachedUnitShowcase
+          modelUrl={unitModelInfo.modelUrl}
+          originPos={detachedOrigin}
+          targetPos={detachedTarget}
+          targetScale={unitModelInfo.id === '3pn' ? 0.52 : 0.62}
+          spin={detachedSpin}
+          showTether={Boolean(activeLevel)}
+        />
+      )}
+
       <OrbitControls
         ref={controlsRef}
         makeDefault
@@ -653,6 +734,10 @@ export function Overlay() {
     xrSupported,
     cameraArActive,
     setCameraArActive,
+    detachUnitOnOpen,
+    setDetachUnitOnOpen,
+    savedUnits,
+    toggleSavedUnit,
   } = useAppStore(
     useShallow((s) => ({
       selectedFloorIndex: s.selectedFloorIndex,
@@ -666,9 +751,20 @@ export function Overlay() {
       xrSupported: s.xrSupported,
       cameraArActive: s.cameraArActive,
       setCameraArActive: s.setCameraArActive,
+      detachUnitOnOpen: s.detachUnitOnOpen,
+      setDetachUnitOnOpen: s.setDetachUnitOnOpen,
+      savedUnits: s.savedUnits,
+      toggleSavedUnit: s.toggleSavedUnit,
     }))
   )
-  const { showPlan, focusBlock, lighting, exploded } = useExplorerUiFlag()
+  const { showPlan, focusBlock, lighting, exploded, detachedUnit, focusDetached, detachedSpin } = useExplorerUiFlag()
+
+  useEffect(() => {
+    if (detachUnitOnOpen) {
+      setExplorerDetachedUnit(true)
+      setDetachUnitOnOpen(false)
+    }
+  }, [detachUnitOnOpen, setDetachUnitOnOpen])
   const lightPreset = AR_LIGHTING_PRESETS[lighting]
   const canQuickLook = supportsArQuickLook()
   const LightingIcon = lighting === 'day' ? Sun : lighting === 'sunset' ? Sunset : Moon
@@ -721,6 +817,10 @@ export function Overlay() {
   )
   const fullCode =
     activeLevel && activeUnit ? formatFloorUnitCode(activeLevel.label, activeUnit.code) : ''
+  const isUnitSaved = Boolean(
+    activeLevel && activeUnit && savedUnits.some((u) => u.floorIndex === activeLevel.index && u.unitCode === activeUnit.code)
+  )
+  const unitModelInfo = useMemo(() => getUnitModelInfo(activeUnit), [activeUnit])
   const vrMode = activeUnit ? getUnitVrMode(activeUnit) : null
   const utilities = activeLevel?.index === 1 ? UTILITIES_FLOOR_1 : UTILITIES_FLOOR_2
   const utilOffset = activeLevel?.index === 1 ? 1 : 16
@@ -778,15 +878,15 @@ export function Overlay() {
           )}
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           {activeLevel?.kind === 'residential' && activeLevel.blockAHasUnits && (
-            <div className="glass-surface hidden items-center gap-0.5 rounded-xl p-0.5 lg:flex">
+            <div className="glass-surface hidden items-center gap-0.5 rounded-xl p-0.5 2xl:flex">
               {(['both', 'A', 'B'] as const).map((b) => (
                 <button
                   key={b}
                   type="button"
                   onClick={() => setExplorerFocusBlock(b)}
-                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold whitespace-nowrap transition ${
                     focusBlock === b
                       ? 'bg-gold-500 text-navy-950'
                       : 'text-slate-200 hover:bg-white/10 hover:text-white'
@@ -801,12 +901,13 @@ export function Overlay() {
             <button
               type="button"
               onClick={() => setExplorerShowPlan(!showPlan)}
-              className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition active:scale-95 ${
+              title={showPlan ? 'Ẩn lớp mặt bằng 2D trên sàn cắt' : 'Hiện lớp mặt bằng 2D trên sàn cắt'}
+              className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
                 showPlan ? 'text-gold-300' : 'text-slate-300'
               }`}
             >
               {showPlan ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">{showPlan ? 'Ẩn lớp mặt bằng' : 'Hiện lớp mặt bằng'}</span>
+              <span className="hidden md:inline">{showPlan ? 'Ẩn MB' : 'Hiện MB'}</span>
             </button>
           )}
           <button
@@ -814,8 +915,8 @@ export function Overlay() {
             onClick={cycleExplorerLighting}
             aria-label={`Đổi ánh sáng (hiện tại: ${lightPreset.label})`}
             title={`Ánh sáng: ${lightPreset.label}`}
-            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
-              lighting !== 'day' ? 'text-gold-300' : 'text-slate-100 hover:text-gold-300'
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+              lighting !== 'day' ? 'bg-gold-500/20 text-gold-300 ring-1 ring-gold-400/50' : 'text-slate-100 hover:text-gold-300'
             }`}
           >
             <LightingIcon className="h-3.5 w-3.5 text-gold-400" />
@@ -829,20 +930,71 @@ export function Overlay() {
             }}
             aria-pressed={exploded && selectedFloorIndex === null}
             title="Tách tầng 3D"
-            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
-              exploded && selectedFloorIndex === null ? 'text-teal-200 ring-1 ring-teal-400/50' : 'text-slate-100 hover:text-gold-300'
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+              exploded && selectedFloorIndex === null
+                ? 'bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/60'
+                : 'text-slate-100 hover:text-gold-300'
             }`}
           >
             <Layers className="h-3.5 w-3.5 text-teal-300" />
-            <span className="hidden xl:inline">Tách tầng</span>
+            <span className="hidden lg:inline">Tách tầng</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!detachedUnit) {
+                if (selectedFloorIndex === null || activeLevel?.kind === 'utilities') {
+                  setSelectedFloorIndex(10)
+                }
+                setExplorerDetachedUnit(true)
+              } else {
+                setExplorerDetachedUnit(false)
+              }
+            }}
+            aria-pressed={detachedUnit}
+            title="Tách mô hình căn hộ 3D bàn giao (không nội thất) đặt kế bên tòa nhà"
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+              detachedUnit ? 'bg-gold-500/25 text-gold-300 ring-1 ring-gold-400/60' : 'text-slate-100 hover:text-gold-300'
+            }`}
+          >
+            <Box className="h-3.5 w-3.5 text-gold-400" />
+            <span className="hidden sm:inline">Tách căn 3D</span>
+          </button>
+          {detachedUnit && (
+            <>
+              <button
+                type="button"
+                onClick={() => setExplorerFocusDetached(!focusDetached)}
+                aria-pressed={focusDetached}
+                title={focusDetached ? 'Xem toàn cảnh tòa nhà & căn hộ' : 'Soi sát mô hình căn hộ 3D'}
+                className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+                  focusDetached ? 'bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/60' : 'text-slate-100 hover:text-teal-200'
+                }`}
+              >
+                <Focus className="h-3.5 w-3.5 text-teal-300" />
+                <span className="hidden lg:inline">{focusDetached ? 'Cùng tòa nhà' : 'Soi sát căn'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExplorerDetachedSpin(!detachedSpin)}
+                aria-pressed={detachedSpin}
+                aria-label="Tự động xoay căn hộ 3D"
+                title="Tự động xoay căn hộ 3D"
+                className={`glass-pill flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition active:scale-95 ${
+                  detachedSpin ? 'bg-gold-500/25 text-gold-300 ring-1 ring-gold-400/60' : 'text-slate-200 hover:text-gold-300'
+                }`}
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${detachedSpin ? 'animate-spin' : ''}`} style={{ animationDuration: '7s' }} />
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setCameraArActive(!cameraArActive)}
             aria-pressed={cameraArActive}
             aria-label={cameraArActive ? 'Tắt nền Camera AR' : 'Bật nền Camera AR'}
             title="Đặt mô hình 3D lên nền camera thực tế (hỗ trợ cắt tầng trên iPhone/Android)"
-            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition active:scale-95 ${
+            className={`glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
               cameraArActive ? 'bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/60' : 'text-slate-100 hover:text-teal-200'
             }`}
           >
@@ -852,7 +1004,7 @@ export function Overlay() {
           <button
             type="button"
             onClick={openFullFloorPlan}
-            className="glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-slate-100 transition hover:text-gold-300 active:scale-95"
+            className="glass-pill flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap text-slate-100 transition hover:text-gold-300 active:scale-95"
           >
             <Grid2x2 className="h-3.5 w-3.5 text-gold-400" />
             <span>Mặt bằng 2D</span>
@@ -1012,9 +1164,25 @@ export function Overlay() {
                         {fullCode}
                       </span>
                     </div>
-                    <span className="rounded bg-gold-500/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
-                      {activeUnit.type}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-gold-500/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
+                        {activeUnit.type}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSavedUnit(activeLevel.index, activeUnit.code)}
+                        aria-pressed={isUnitSaved}
+                        aria-label={isUnitSaved ? `Bỏ lưu căn ${fullCode}` : `Lưu căn ${fullCode} để so sánh`}
+                        title={isUnitSaved ? 'Bỏ lưu căn này' : 'Lưu căn để so sánh'}
+                        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border transition active:scale-90 ${
+                          isUnitSaved
+                            ? 'border-rose-400/60 bg-rose-500/20 text-rose-300'
+                            : 'border-white/15 bg-white/5 text-slate-300 hover:border-rose-400/50 hover:text-rose-200'
+                        }`}
+                      >
+                        <Heart className={`h-3.5 w-3.5 ${isUnitSaved ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between text-[10px] text-slate-300">
                     <span>
@@ -1041,19 +1209,46 @@ export function Overlay() {
                     <span className="truncate">{translateViewVi(activeUnit.view)}</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={openFullFloorPlan}
-                  className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl bg-white/95 p-1.5 transition hover:ring-2 hover:ring-gold-400/70"
-                  title="Bấm để xem mặt bằng lớn"
-                >
-                  <img
-                    src={getUnitDetailImage(activeUnit)}
-                    alt={`Layout ${activeUnit.code}`}
-                    className="max-h-36 w-full object-contain"
-                  />
-                </button>
+                {(() => {
+                  const unitDetailImg = getUnitDetailImage(activeUnit)
+                  return unitDetailImg ? (
+                    <button
+                      type="button"
+                      onClick={openFullFloorPlan}
+                      className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl bg-white/95 p-1.5 transition hover:ring-2 hover:ring-gold-400/70"
+                      title="Bấm để xem mặt bằng lớn"
+                    >
+                      <img
+                        src={unitDetailImg}
+                        alt={`Layout ${activeUnit.code}`}
+                        className="max-h-36 w-full object-contain"
+                      />
+                    </button>
+                  ) : (
+                    <div className="h-32 shrink-0 rounded-xl bg-white/95" aria-hidden="true" />
+                  )
+                })()}
                 <div className="mt-auto flex shrink-0 flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExplorerDetachedUnit(!detachedUnit)}
+                    className={`flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition active:scale-[0.98] ${
+                      detachedUnit
+                        ? 'bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/60 hover:bg-teal-500/35'
+                        : 'border border-gold-400/50 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25'
+                    }`}
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                    <span>{detachedUnit ? 'Thu gọn căn 3D kế bên' : 'Tách căn 3D (không nội thất)'}</span>
+                  </button>
+                  {detachedUnit && (
+                    <div className="rounded-xl border border-white/10 bg-navy-900/75 px-2.5 py-1.5 text-[10px] text-slate-300">
+                      <div className="font-bold text-gold-300">
+                        Mô hình bàn giao thô • {unitModelInfo.dimensionsM[0]}×{unitModelInfo.dimensionsM[1]}m
+                      </div>
+                      <div>{unitModelInfo.roomsSummary}</div>
+                    </div>
+                  )}
                   {vrMode && (
                     <button
                       type="button"
@@ -1098,6 +1293,15 @@ export function Overlay() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setExplorerDetachedUnit(!detachedUnit)}
+              className={`cursor-pointer rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold ${
+                detachedUnit ? 'bg-teal-500 text-navy-950' : 'border border-gold-400/50 bg-gold-500/20 text-gold-200'
+              }`}
+            >
+              {detachedUnit ? 'Đóng 3D' : 'Tách 3D'}
+            </button>
             {vrMode && (
               <button
                 type="button"

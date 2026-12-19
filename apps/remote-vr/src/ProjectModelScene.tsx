@@ -128,30 +128,37 @@ function BuildingModelInner({ model }: { model: ModelData }) {
   )
 }
 
-/** Defers heavy 3D GLB mount until after the 4K panorama sharpens and the main thread goes idle */
+/** Defers heavy 3D GLB mount until after the 4K panorama sharpens, no modal is open, and the main thread goes idle */
 export function BuildingModel({ model }: { model: ModelData }) {
   const appReady = useAppStore((s) => s.appReady)
   const showModel3D = useAppStore((s) => s.showModel3D)
+  const activeModal = useAppStore((s) => s.activeModal)
   const xrMode = useAppStore((s) => s.xrMode)
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
-    if (!appReady || (!showModel3D && !mounted)) return
+    if (!appReady || (!showModel3D && !mounted) || activeModal !== null) return
     if (mounted) return
     let idleId: number | null = null
     const timer = window.setTimeout(() => {
+      if (useAppStore.getState().activeModal !== null) return
       if (typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(() => setMounted(true), { timeout: 600 })
+        idleId = window.requestIdleCallback(
+          () => {
+            if (useAppStore.getState().activeModal === null) setMounted(true)
+          },
+          { timeout: 1500 }
+        )
       } else {
         setMounted(true)
       }
-    }, 900)
+    }, 1800)
     return () => {
       window.clearTimeout(timer)
       if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
         window.cancelIdleCallback(idleId)
       }
     }
-  }, [appReady, showModel3D, mounted])
+  }, [appReady, showModel3D, activeModal, mounted])
   if (!mounted || xrMode === 'ar') return null
   return <BuildingModelInner model={model} />
 }

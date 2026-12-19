@@ -33,7 +33,7 @@ export function prefetchModal(id: ActiveModal) {
   void MODAL_LOADERS[id]().catch(() => prefetchedModals.delete(id))
   if (id === 'blueprint') warmImage('/blueprint/ha-tang.webp')
   else if (id === 'utilities') warmImage('/images/ultis/mau-mat-bang-tien-ich-1.webp')
-  else if (id === 'floorplan') warmImage('/images/plans/mau-mat-bang-tang-cls.webp')
+  else if (id === 'floorplan') warmImage('/images/plans/mau-mat-bang-tang-03.webp')
   else if (id === 'gallery') warmImage('/images/gallery/phoi_canh/1.webp')
   else if (id === 'map' && !prefetchedUrls.has('/images/location-map.svg')) {
     prefetchedUrls.add('/images/location-map.svg')
