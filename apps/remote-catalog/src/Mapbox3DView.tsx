@@ -53,6 +53,18 @@ const MAPBOX_PUBLIC_TOKEN = (import.meta.env.PUBLIC_MAPBOX_TOKEN || '').trim()
 
 const SITE_CALIBRATION_KEY = 'fenica_mapbox_site_cal_v4'
 
+// Exact raw Blender/glTF Y heights (meters at scale=1) for floating overhead label stems
+const AMENITY_RAW_HEIGHT_M: Record<string, number> = {
+  '/models/amenities/eco-park.glb': 10.2,
+  '/models/amenities/golf-course.glb': 13.3,
+  '/models/amenities/hospital.glb': 22.0,
+  '/models/amenities/industrial-park.glb': 14.3,
+  '/models/amenities/interchange-hub.glb': 19.2,
+  '/models/amenities/metro-station.glb': 18.1,
+  '/models/amenities/shopping-mall.glb': 20.1,
+  '/models/amenities/university.glb': 23.2,
+}
+
 interface SiteCalibration {
   eastM: number
   northM: number
@@ -268,6 +280,7 @@ export default function Mapbox3DView({
   const amenityGroupRef = useRef<THREE.Group | null>(null)
   const sunLightRef = useRef<THREE.DirectionalLight | null>(null)
   const amenityMarkersRef = useRef<mapboxgl.Marker[]>([])
+  const amenityLabelMetaRef = useRef<Array<{ dx: number; dz: number; roofY: number; lastOffsetY: number }>>([])
   const originMercRef = useRef<mapboxgl.MercatorCoordinate | null>(null)
   const meterScaleRef = useRef<number>(1)
   const lastLightPresetRef = useRef<string | null>(null)
@@ -561,8 +574,8 @@ export default function Mapbox3DView({
     setPanelTab('amenities')
     map.flyTo({
       center: [amenity.lng, amenity.lat],
-      zoom: 15.7,
-      pitch: 58,
+      zoom: 16.1,
+      pitch: 55,
       bearing: -18,
       duration: 1150,
     })
@@ -757,8 +770,10 @@ export default function Mapbox3DView({
       .makeTranslation(origin.x, origin.y, origin.z)
       .scale(new THREE.Vector3(meterScale, -meterScale, meterScale))
       .multiply(rotationX)
-    // Reusable scratch matrix to avoid per-frame GC allocations during pan/orbit/zoom
+    // Reusable scratch matrix/vectors to avoid per-frame GC allocations during pan/orbit/zoom
     const scratchViewProj = new THREE.Matrix4()
+    const scratchGround = new THREE.Vector4()
+    const scratchRoof = new THREE.Vector4()
 
     const custom3dLayer: mapboxgl.CustomLayerInterface = {
       id: 'fenica-3d-models-layer',
@@ -776,6 +791,28 @@ export default function Mapbox3DView({
         camera.projectionMatrix.copy(scratchViewProj)
         renderer.resetState()
         renderer.render(scene, camera)
+
+        // Keep every amenity pill cleanly elevated ABOVE its actual rendered 3D roof peak
+        const markers = amenityMarkersRef.current
+        const metas = amenityLabelMetaRef.current
+        if (stateRefs.current.showLabels && markers.length > 0 && metas.length === markers.length) {
+          const halfH = _gl.drawingBufferHeight / (2 * (window.devicePixelRatio || 1))
+          const hPx = map.getContainer().clientHeight * 0.5 || halfH
+          for (let i = 0; i < markers.length; i++) {
+            const meta = metas[i]
+            scratchGround.set(meta.dx, 0, meta.dz, 1).applyMatrix4(scratchViewProj)
+            scratchRoof.set(meta.dx, meta.roofY, meta.dz, 1).applyMatrix4(scratchViewProj)
+            if (scratchGround.w > 0 && scratchRoof.w > 0) {
+              const gy = (1 - scratchGround.y / scratchGround.w) * hPx
+              const ry = (1 - scratchRoof.y / scratchRoof.w) * hPx
+              const lift = Math.max(24, Math.min(220, Math.round(gy - ry + 12)))
+              if (Math.abs(lift - meta.lastOffsetY) >= 2) {
+                meta.lastOffsetY = lift
+                markers[i].setOffset([0, -lift])
+              }
+            }
+          }
+        }
       },
     }
 
@@ -955,17 +992,33 @@ export default function Mapbox3DView({
 
     map.on('style.load', attachMapLayers)
 
-    // Floating labels for surrounding amenities only (Fenica 3D model kept clean with no text badge above it)
+    // Floating overhead callout pills for surrounding amenities (positioned cleanly ABOVE each 3D model roof peak)
+    amenityLabelMetaRef.current = []
     amenityMarkersRef.current = SURROUNDING_3D_AMENITIES.map((amenity) => {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.style.cssText = `cursor:pointer;display:flex;align-items:center;gap:5px;background:rgba(6,13,22,0.92);color:#f8fafc;font-weight:700;font-size:10px;padding:3px 8px;border-radius:999px;border:1.5px solid ${amenity.accentColor};box-shadow:0 4px 14px rgba(0,0,0,0.55);white-space:nowrap;`
-      btn.innerHTML = `<span style="width:6px;height:6px;border-radius:999px;background:${amenity.accentColor};display:inline-block"></span><span>${amenity.shortName}</span><span style="color:${amenity.accentColor};font-weight:800">${amenity.time}</span>`
-      btn.addEventListener('click', () => {
+      const coord = mapboxgl.MercatorCoordinate.fromLngLat([amenity.lng, amenity.lat], 0)
+      const dx = (coord.x - origin.x) / meterScale
+      const dz = (coord.y - origin.y) / meterScale
+      const roofY = (AMENITY_RAW_HEIGHT_M[amenity.modelUrl] ?? 18) * amenity.modelScale
+      amenityLabelMetaRef.current.push({ dx, dz, roofY, lastOffsetY: 36 })
+
+      const wrap = document.createElement('button')
+      wrap.type = 'button'
+      wrap.style.cssText = 'cursor:pointer;display:flex;flex-direction:column;align-items:center;background:transparent;border:none;padding:0;transition:transform 140ms ease;'
+      wrap.onmouseenter = () => { wrap.style.transform = 'scale(1.06)' }
+      wrap.onmouseleave = () => { wrap.style.transform = 'scale(1)' }
+      wrap.innerHTML =
+        `<span style="display:inline-flex;align-items:center;gap:5px;background:rgba(6,13,22,0.92);color:#f8fafc;font-weight:700;font-size:10px;padding:3px 8px;border-radius:999px;border:1.5px solid ${amenity.accentColor};box-shadow:0 4px 14px rgba(0,0,0,0.55);white-space:nowrap;backdrop-filter:blur(6px);">` +
+        `<span style="width:6px;height:6px;border-radius:999px;background:${amenity.accentColor};display:inline-block;flex-shrink:0"></span>` +
+        `<span>${amenity.shortName}</span>` +
+        `<span style="color:${amenity.accentColor};font-weight:800">${amenity.time}</span>` +
+        `</span>` +
+        `<span style="width:1.5px;height:10px;background:${amenity.accentColor};opacity:0.85;display:block;"></span>` +
+        `<span style="width:5px;height:5px;border-radius:999px;background:${amenity.accentColor};box-shadow:0 0 6px ${amenity.accentColor};display:block;"></span>`
+      wrap.addEventListener('click', () => {
         setTourPlaying(false)
         flyToAmenity(amenity)
       })
-      return new mapboxgl.Marker({ element: btn, anchor: 'bottom', offset: [0, -18] })
+      return new mapboxgl.Marker({ element: wrap, anchor: 'bottom', offset: [0, -36] })
         .setLngLat([amenity.lng, amenity.lat])
         .addTo(map)
     })
@@ -974,6 +1027,7 @@ export default function Mapbox3DView({
       disposed = true
       amenityMarkersRef.current.forEach((mk) => mk.remove())
       amenityMarkersRef.current = []
+      amenityLabelMetaRef.current = []
       beaconRef.current = null
       buildingAnchorRef.current = null
       amenityGroupRef.current = null

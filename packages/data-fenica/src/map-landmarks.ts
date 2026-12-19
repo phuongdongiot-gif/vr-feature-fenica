@@ -97,7 +97,8 @@ export const SURROUNDING_3D_AMENITIES: SurroundingAmenity[] = [
     lat: 10.9422,
     modelUrl: '/models/amenities/metro-station.glb',
     modelScale: 2.8,
-    rotYDeg: 35,
+    /** Aligned parallel along Metro Line 1 corridor (bearing 141.7° => rotY = 90 - 141.7 ≈ -52°) */
+    rotYDeg: -52,
     accentColor: '#2dd4bf',
   },
   {
@@ -113,7 +114,8 @@ export const SURROUNDING_3D_AMENITIES: SurroundingAmenity[] = [
     lat: 10.9355,
     modelUrl: '/models/amenities/metro-station.glb',
     modelScale: 2.8,
-    rotYDeg: -22,
+    /** Aligned parallel along Metro Line 1 corridor (bearing 132.9° => rotY = 90 - 132.9 ≈ -43°) */
+    rotYDeg: -43,
     accentColor: '#2dd4bf',
   },
   {
@@ -259,8 +261,9 @@ export const SURROUNDING_3D_AMENITIES: SurroundingAmenity[] = [
     lng: 106.81389,
     lat: 10.87944,
     modelUrl: '/models/amenities/metro-station.glb',
-    modelScale: 4.5,
-    rotYDeg: -45,
+    modelScale: 4.0,
+    /** Aligned parallel along Metro Line 1 corridor (bearing 127.9° => rotY = 90 - 127.9 ≈ -38°) */
+    rotYDeg: -38,
     accentColor: '#2dd4bf',
   },
 ]
